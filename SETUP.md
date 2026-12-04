@@ -22,7 +22,14 @@
 2. **Authentication → URL Configuration**:
    - **Site URL**: `http://localhost:5173` mientras pruebas. Cuando despliegues, cámbiala a `https://pushpact.vercel.app` (o la URL que te dé Vercel).
    - **Redirect URLs**: añade las dos: `http://localhost:5173/**` y `https://*.vercel.app/**`.
-3. (Recomendado, cuando ya hayáis entrado los dos) **Authentication → Sign In / Providers → "Allow new users to sign up"**: desactívalo. Así nadie más puede entrar aunque el repo sea público. Si lo desactivas antes, invita a cada uno desde **Authentication → Users → Invite user**.
+3. **Que el correo traiga también un código de 6 dígitos** (necesario para entrar desde la app instalada en iPhone): **Authentication → Emails → Magic Link** y cambia el contenido por:
+   ```html
+   <h2>Entra en PushPact 💪</h2>
+   <p>Tu código: <strong style="font-size:28px;letter-spacing:6px">{{ .Token }}</strong></p>
+   <p>O pulsa aquí desde el navegador: <a href="{{ .ConfirmationURL }}">Entrar</a></p>
+   ```
+   Haz lo mismo en **Confirm signup** (es el correo que llega la primera vez que entra cada uno). Si en tu proyecto el código sale de 8 dígitos, ponlo a 6 en **Authentication → Sign In / Providers → Email → Email OTP Length**.
+4. (Recomendado, cuando ya hayáis entrado los dos) **Authentication → Sign In / Providers → "Allow new users to sign up"**: desactívalo. Así nadie más puede entrar aunque el repo sea público. Si lo desactivas antes, invita a cada uno desde **Authentication → Users → Invite user**.
 
 > El correo gratuito de Supabase permite unos pocos emails por hora. Para dos personas sobra; si alguna vez llega tarde, espera un poco.
 
@@ -55,14 +62,11 @@ Si cambias una variable de entorno en Vercel, haz **Deployments → ⋯ → Rede
 
 ## 6. Instalar la app en el móvil
 
-Abre la URL de Vercel en el móvil e inicia sesión **ahí mismo** con el enlace mágico (el enlace del correo hay que abrirlo en el mismo navegador).
-
 **iPhone (Safari)**
-1. Abre la URL en **Safari** (en Chrome de iPhone no se puede instalar).
+1. Abre la URL en **Safari**.
 2. Botón **Compartir** ⬆️ → **Añadir a pantalla de inicio** → **Añadir**.
 3. Ábrela desde el icono: se ve a pantalla completa, sin barra del navegador.
-
-> En iPhone, la app instalada tiene su propia sesión, separada de Safari. Si al abrirla te pide entrar otra vez, pide el enlace mágico desde la app instalada y ábrelo desde el correo.
+4. Para entrar, pon tu email y **escribe el código de 6 dígitos** del correo. No pulses el enlace: en iPhone el enlace siempre se abre en Safari, y la app instalada tiene su propia sesión, separada de Safari.
 
 **Android (Chrome)**
 1. Abre la URL en Chrome.

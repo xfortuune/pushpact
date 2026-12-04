@@ -1,14 +1,19 @@
+import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../hooks/useAuth'
+import { useDia } from '../hooks/useDia'
 import { diaDelReto, formatoLargo } from '../lib/dates'
-import { planConTests } from '../lib/plan'
+import { esDiaSuave, esDiaTest } from '../lib/plan'
+import { lanzarConfeti } from '../lib/confeti'
 import { planConfig } from '../config/planConfig'
 import { Pantalla } from '../components/Pantalla'
+import { SerieRow } from '../components/SerieRow'
+import { EditarReps } from '../components/EditarReps'
+import { RetestCard } from '../components/RetestCard'
+import type { DailySet } from '../lib/types'
 
-// Fase (a): vista previa del día. En la fase (b) las series pasan a ser casillas que se guardan.
 export function Hoy() {
-  const { reto, tests, profile } = useAuth()
+  const { reto } = useAuth()
   if (!reto) return null
-
   const dia = diaDelReto(reto.fecha_inicio)
 
   if (dia < 1) {
@@ -30,8 +35,31 @@ export function Hoy() {
       </Pantalla>
     )
   }
+  return <DiaActivo dia={dia} />
+}
 
-  const plan = planConTests(dia, tests)
+function DiaActivo({ dia }: { dia: number }) {
+  const { profile, tests } = useAuth()
+  const d = useDia(dia)
+  const [editando, setEditando] = useState<DailySet | null>(null)
+  const [verAyer, setVerAyer] = useState(false)
+
+  const esTest = esDiaTest(dia)
+  const testHecho = tests.some((t) => t.dia === dia)
+  const todoHecho = d.hoyCompleto && (!esTest || testHecho)
+
+  // Confeti solo cuando el día pasa de incompleto a completo (no al abrir un día ya hecho)
+  const previo = useRef<boolean | null>(null)
+  useEffect(() => {
+    if (d.cargando) return
+    if (previo.current === false && todoHecho) lanzarConfeti()
+    previo.current = todoHecho
+  }, [todoHecho, d.cargando])
+
+  const hechas = d.hoy.reduce((a, s) => a + s.reps_hechas, 0)
+  const objetivo = d.hoy.reduce((a, s) => a + s.reps_objetivo, 0)
+  const pct = objetivo ? Math.min(100, Math.round((hechas / objetivo) * 100)) : 0
+  const hayCastigo = d.hoy.some((s) => s.es_castigo)
 
   return (
     <Pantalla>
@@ -40,21 +68,105 @@ export function Hoy() {
         Día <span className="text-lime">{dia}</span>
         <span className="text-3xl text-zinc-600">/{planConfig.totalDias}</span>
       </h1>
-      {plan && (
-        <>
-          <Etiqueta tipo={plan.tipo} />
-          <div className="mt-6 space-y-3">
-            {plan.series.map((r, i) => (
-              <div key={i} className="card flex items-center justify-between py-5">
-                <span className="text-lg text-zinc-300">Serie {i + 1}</span>
-                <span className="font-display text-3xl">{r}</span>
-              </div>
-            ))}
-          </div>
-          <p className="mt-4 text-center text-zinc-500">
-            Total: <b className="text-zinc-200">{plan.total}</b> flexiones
+      <Etiqueta tipo={esTest ? 'test' : esDiaSuave(dia) ? 'suave' : 'normal'} />
+
+      {/* Barra de progreso del día */}
+      <div className="mt-5">
+        <div className="mb-1 flex justify-between text-sm text-zinc-400">
+          <span>
+            <b className="text-zinc-100">{hechas}</b> / {objetivo} flexiones
+          </span>
+          <span>{pct}%</span>
+        </div>
+        <div className="h-3 overflow-hidden rounded-full bg-zinc-800">
+          <div
+            className={`h-full rounded-full transition-all duration-500 ${todoHecho ? 'bg-lime' : 'bg-lime/70'}`}
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+      </div>
+
+      {/* Comodín para recuperar ayer */}
+      {d.puedeUsarComodin && (
+        <div className="card mt-5 border-orange/40">
+          <p className="font-semibold">Ayer quedó sin completar 😬</p>
+          <p className="mt-1 text-sm text-zinc-400">
+            {hayCastigo ? 'Por eso hoy tienes una serie castigo. ' : ''}Si lo hiciste y no lo marcaste, gasta un comodín
+            (te quedan {d.comodinesRestantes} de {planConfig.comodines}) y se quita el castigo.
           </p>
-        </>
+          <button className="btn-secondary mt-3 w-full" onClick={() => void d.usarComodin().then(() => setVerAyer(true))}>
+            Usar comodín para el día {dia - 1}
+          </button>
+        </div>
+      )}
+
+      {hayCastigo && !d.puedeUsarComodin && (
+        <p className="mt-5 rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-300">
+          😈 Ayer fallaste: hoy toca serie castigo.
+        </p>
+      )}
+
+      {d.error && <p className="mt-4 rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-300">{d.error}</p>}
+
+      {/* Series de hoy */}
+      <div className="mt-6 space-y-3">
+        {d.cargando
+          ? Array.from({ length: 5 }, (_, i) => <div key={i} className="h-20 animate-pulse rounded-2xl bg-panel" />)
+          : d.hoy.map((s, i) => (
+              <SerieRow
+                key={s.numero_serie}
+                serie={s}
+                numero={i + 1}
+                onToggle={() => void d.alternar(s)}
+                onEditar={() => setEditando(s)}
+              />
+            ))}
+      </div>
+
+      {esTest && !d.cargando && <RetestCard dia={dia} />}
+
+      {todoHecho && !d.cargando && (
+        <div className="mt-6 rounded-2xl bg-lime px-5 py-4 text-center text-ink">
+          <div className="font-display text-3xl">¡Día {dia} completado! 💪</div>
+          <div className="text-sm font-semibold">Mañana más. Faltan {planConfig.totalDias - dia} días.</div>
+        </div>
+      )}
+
+      {/* Series de ayer, desbloqueadas con comodín */}
+      {d.ayerDesbloqueado && d.ayer.length > 0 && (
+        <section className="mt-8">
+          <button
+            className="mb-3 flex w-full items-center justify-between text-sm font-semibold uppercase tracking-widest text-zinc-500"
+            onClick={() => setVerAyer((v) => !v)}
+          >
+            <span>Ayer · día {dia - 1} {d.ayerCompleto ? '✅' : '🃏'}</span>
+            <span>{verAyer ? '▲' : '▼'}</span>
+          </button>
+          {verAyer && (
+            <div className="space-y-3">
+              {d.ayer.map((s, i) => (
+                <SerieRow
+                  key={s.numero_serie}
+                  serie={s}
+                  numero={i + 1}
+                  onToggle={() => void d.alternar(s)}
+                  onEditar={() => setEditando(s)}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {editando && (
+        <EditarReps
+          serie={editando}
+          onCerrar={() => setEditando(null)}
+          onGuardar={(reps) => {
+            void d.ponerReps(editando, reps)
+            setEditando(null)
+          }}
+        />
       )}
     </Pantalla>
   )

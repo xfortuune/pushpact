@@ -131,13 +131,15 @@ returns text language sql stable as $$
   select coalesce((select nombre from public.profiles where id = uid), 'Alguien')
 $$;
 
--- Día completado: cuando todas las series del día están marcadas
+-- Día completado: todas las series marcadas y las reps hechas llegan al objetivo del día
 create or replace function public.feed_dia_completado()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if new.completada
      and not exists (select 1 from daily_sets
                      where user_id = new.user_id and dia = new.dia and not completada)
+     and (select sum(reps_hechas) >= sum(reps_objetivo) from daily_sets
+          where user_id = new.user_id and dia = new.dia)
      and not exists (select 1 from actividad
                      where user_id = new.user_id and dia = new.dia and tipo = 'dia_completado') then
     insert into actividad (user_id, tipo, dia, texto)
@@ -249,6 +251,11 @@ create policy "editar_series" on public.daily_sets for update to authenticated
     dia = public.dia_actual()
     or (dia = public.dia_actual() - 1
         and exists (select 1 from public.comodines c where c.user_id = auth.uid() and c.dia = daily_sets.dia))));
+
+-- quitar la serie castigo de hoy si recuperas ayer con un comodín
+drop policy if exists "borrar_serie_castigo" on public.daily_sets;
+create policy "borrar_serie_castigo" on public.daily_sets for delete to authenticated
+  using (user_id = auth.uid() and es_castigo and dia = public.dia_actual());
 
 -- comodines
 drop policy if exists "usar_comodin" on public.comodines;

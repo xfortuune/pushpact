@@ -298,7 +298,7 @@ create policy "ganar_insignia" on public.insignias for insert to authenticated w
 do $$
 declare t text;
 begin
-  foreach t in array array['daily_sets','cheers','actividad','castigos','tests'] loop
+  foreach t in array array['daily_sets','cheers','actividad','castigos','tests','profiles'] loop
     if not exists (select 1 from pg_publication_tables
                    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);

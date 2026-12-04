@@ -9,6 +9,9 @@ import { Pantalla } from '../components/Pantalla'
 import { SerieRow } from '../components/SerieRow'
 import { EditarReps } from '../components/EditarReps'
 import { RetestCard } from '../components/RetestCard'
+import { AmigoCard } from '../components/AmigoCard'
+import { MiCastigo } from '../components/MiCastigo'
+import { useAmigo } from '../hooks/useAmigo'
 import type { DailySet } from '../lib/types'
 
 export function Hoy() {
@@ -41,6 +44,7 @@ export function Hoy() {
 function DiaActivo({ dia }: { dia: number }) {
   const { profile, tests } = useAuth()
   const d = useDia(dia)
+  const a = useAmigo(dia)
   const [editando, setEditando] = useState<DailySet | null>(null)
   const [verAyer, setVerAyer] = useState(false)
 
@@ -60,6 +64,10 @@ function DiaActivo({ dia }: { dia: number }) {
   const objetivo = d.hoy.reduce((a, s) => a + s.reps_objetivo, 0)
   const pct = objetivo ? Math.min(100, Math.round((hechas / objetivo) * 100)) : 0
   const hayCastigo = d.hoy.some((s) => s.es_castigo)
+  // Mis castigos pendientes (el de ayer se anula si lo recupero con comodín)
+  const castigosPendientes = a.misCastigos.filter(
+    (c) => !c.cumplido && !(c.dia === dia - 1 && d.ayerCompleto),
+  )
 
   return (
     <Pantalla>
@@ -85,6 +93,8 @@ function DiaActivo({ dia }: { dia: number }) {
           />
         </div>
       </div>
+
+      <MiCastigo castigos={castigosPendientes} amigo={a.amigo} onCumplir={(id) => void a.cumplirCastigo(id)} />
 
       {/* Comodín para recuperar ayer */}
       {d.puedeUsarComodin && (
@@ -131,6 +141,18 @@ function DiaActivo({ dia }: { dia: number }) {
           <div className="text-sm font-semibold">Mañana más. Faltan {planConfig.totalDias - dia} días.</div>
         </div>
       )}
+
+      {/* El día del amigo, en directo */}
+      <AmigoCard
+        dia={dia}
+        amigo={a.amigo}
+        hoy={a.hoy}
+        ayer={a.ayer}
+        cargando={a.cargando}
+        castigosAmigo={a.castigosAmigo}
+        error={a.error}
+        onCastigar={a.ponerCastigo}
+      />
 
       {/* Series de ayer, desbloqueadas con comodín */}
       {d.ayerDesbloqueado && d.ayer.length > 0 && (

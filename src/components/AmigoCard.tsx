@@ -1,0 +1,178 @@
+import { useState } from 'react'
+import type { Castigo, DailySet, Profile } from '../lib/types'
+import { diaCompleto } from '../lib/estadoDia'
+import { planConfig } from '../config/planConfig'
+
+interface Props {
+  dia: number
+  amigo: Profile | null
+  hoy: DailySet[]
+  ayer: DailySet[]
+  cargando: boolean
+  castigosAmigo: Castigo[]
+  error: string
+  onCastigar: (diaFallado: number, descripcion: string) => Promise<void>
+}
+
+/** El día del amigo en tiempo real + elegir su minicastigo si ayer falló */
+export function AmigoCard({ dia, amigo, hoy, ayer, cargando, castigosAmigo, error, onCastigar }: Props) {
+  if (cargando) return <div className="mt-8 h-32 animate-pulse rounded-2xl bg-panel" />
+
+  if (!amigo) {
+    return (
+      <section className="card mt-8 text-center">
+        <div className="text-3xl">👀</div>
+        <p className="mt-2 font-semibold">Tu compañero aún no se ha unido</p>
+        <p className="mt-1 text-sm text-zinc-400">Pásale el enlace de la app para que haga su test inicial.</p>
+      </section>
+    )
+  }
+
+  const hechas = hoy.reduce((a, s) => a + s.reps_hechas, 0)
+  const objetivo = hoy.reduce((a, s) => a + s.reps_objetivo, 0)
+  const pct = objetivo ? Math.min(100, Math.round((hechas / objetivo) * 100)) : 0
+  const completo = diaCompleto(hoy)
+  const marcadas = hoy.filter((s) => s.completada).length
+
+  const ayerFallado = dia > 1 && !diaCompleto(ayer)
+  const castigoAyer = castigosAmigo.find((c) => c.dia === dia - 1)
+
+  return (
+    <section className={`card mt-8 ${completo ? 'border-lime/60' : ''}`}>
+      <div className="flex items-center justify-between">
+        <div>
+          <div className="text-xs font-semibold uppercase tracking-widest text-zinc-500">Tu compañero</div>
+          <div className="font-display text-3xl">{amigo.nombre}</div>
+        </div>
+        <span className="relative flex size-3" title="En directo">
+          <span className="absolute inline-flex size-full animate-ping rounded-full bg-lime opacity-60" />
+          <span className="relative inline-flex size-3 rounded-full bg-lime" />
+        </span>
+      </div>
+
+      {hoy.length === 0 ? (
+        <p className="mt-3 text-zinc-400">Todavía no ha abierto el día {dia} 😴</p>
+      ) : (
+        <>
+          {/* Una bolita por serie */}
+          <div className="mt-4 flex flex-wrap gap-2">
+            {hoy.map((s) => {
+              const parcial = s.completada && s.reps_hechas < s.reps_objetivo
+              const cls = !s.completada
+                ? s.es_castigo
+                  ? 'border-red-500/60 text-red-400'
+                  : 'border-zinc-700 text-zinc-500'
+                : s.es_castigo
+                  ? 'border-red-500 bg-red-500 text-ink'
+                  : parcial
+                    ? 'border-orange bg-orange text-ink'
+                    : 'border-lime bg-lime text-ink'
+              return (
+                <span
+                  key={s.numero_serie}
+                  className={`flex h-11 min-w-11 items-center justify-center rounded-xl border-2 px-2 font-display text-xl transition ${cls}`}
+                  title={s.es_castigo ? 'Serie castigo' : `Serie ${s.numero_serie}`}
+                >
+                  {s.completada ? s.reps_hechas : s.reps_objetivo}
+                </span>
+              )
+            })}
+          </div>
+          <div className="mt-4 h-2 overflow-hidden rounded-full bg-zinc-800">
+            <div className="h-full rounded-full bg-lime transition-all duration-500" style={{ width: `${pct}%` }} />
+          </div>
+          <p className="mt-2 text-sm text-zinc-400">
+            {completo ? (
+              <span className="font-semibold text-lime">✅ Día completado</span>
+            ) : (
+              <>
+                {marcadas}/{hoy.length} series · {hechas}/{objetivo} flexiones
+              </>
+            )}
+          </p>
+        </>
+      )}
+
+      {ayerFallado && !castigoAyer && <ElegirCastigo nombre={amigo.nombre} dia={dia - 1} onElegir={onCastigar} />}
+      {castigoAyer && (
+        <p className="mt-4 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-300">
+          😈 Castigo por el día {castigoAyer.dia}: <b>{castigoAyer.descripcion}</b>{' '}
+          {castigoAyer.cumplido
+            ? '· ✅ cumplido'
+            : diaCompleto(ayer)
+              ? '· anulado (recuperó el día con comodín)'
+              : '· pendiente'}
+        </p>
+      )}
+      {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
+    </section>
+  )
+}
+
+function ElegirCastigo({
+  nombre,
+  dia,
+  onElegir,
+}: {
+  nombre: string
+  dia: number
+  onElegir: (dia: number, descripcion: string) => Promise<void>
+}) {
+  const [abierto, setAbierto] = useState(false)
+  const [otro, setOtro] = useState('')
+  const [enviando, setEnviando] = useState(false)
+
+  const elegir = async (d: string) => {
+    setEnviando(true)
+    await onElegir(dia, d)
+    setEnviando(false)
+    setAbierto(false)
+  }
+
+  if (!abierto) {
+    return (
+      <button className="mt-4 w-full rounded-2xl bg-red-500/15 px-4 py-3 font-semibold text-red-300 active:scale-[0.98]" onClick={() => setAbierto(true)}>
+        😈 {nombre} falló el día {dia}: elige su castigo
+      </button>
+    )
+  }
+
+  return (
+    <div className="mt-4 rounded-2xl border border-red-500/40 p-3">
+      <p className="mb-3 text-sm text-zinc-400">
+        Elige el minicastigo de {nombre}. Si recupera el día con un comodín, se anula.
+      </p>
+      <div className="grid gap-2">
+        {planConfig.minicastigos.map((m) => (
+          <button
+            key={m}
+            disabled={enviando}
+            onClick={() => void elegir(m)}
+            className="rounded-xl bg-zinc-800/70 px-4 py-3 text-left font-semibold active:bg-red-500/30 disabled:opacity-50"
+          >
+            {m}
+          </button>
+        ))}
+      </div>
+      <div className="mt-3 flex gap-2">
+        <input
+          className="input py-3 text-base"
+          placeholder="Otro castigo…"
+          maxLength={120}
+          value={otro}
+          onChange={(e) => setOtro(e.target.value)}
+        />
+        <button
+          className="rounded-2xl bg-red-500 px-4 font-bold text-ink disabled:opacity-40"
+          disabled={!otro.trim() || enviando}
+          onClick={() => void elegir(otro)}
+        >
+          OK
+        </button>
+      </div>
+      <button className="btn-ghost mt-1 w-full" onClick={() => setAbierto(false)}>
+        Cancelar
+      </button>
+    </div>
+  )
+}

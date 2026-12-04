@@ -21,6 +21,16 @@ export interface Test {
   created_at: string
 }
 
+export interface Castigo {
+  id: number
+  user_id: string
+  dia: number
+  elegido_por: string
+  descripcion: string
+  cumplido: boolean
+  created_at: string
+}
+
 export interface DailySet {
   user_id: string
   dia: number

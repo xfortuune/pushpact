@@ -1,0 +1,53 @@
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,800&family=Inter:wght@400;600;700&display=swap');
+@import 'tailwindcss';
+
+@theme {
+  --color-ink: #0b0d10;
+  --color-panel: #15181d;
+  --color-lime: #c6ff3d;
+  --color-orange: #ff7a2f;
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-ink font-sans text-zinc-100 antialiased;
+    overscroll-behavior-y: none;
+  }
+  .font-display {
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.01em;
+  }
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-zinc-800 bg-panel p-4;
+  }
+  .input {
+    @apply w-full rounded-2xl border border-zinc-800 bg-panel px-5 py-4 text-lg text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-lime;
+  }
+  .btn-primary {
+    @apply rounded-2xl bg-lime px-6 py-4 text-lg font-bold text-ink transition active:scale-[0.98] disabled:opacity-40;
+  }
+  .btn-secondary {
+    @apply rounded-2xl border border-lime/40 px-6 py-3.5 font-semibold text-lime transition active:scale-[0.98] disabled:border-zinc-800 disabled:text-zinc-600;
+  }
+  .btn-ghost {
+    @apply rounded-2xl px-6 py-3 font-semibold text-zinc-400 transition active:bg-zinc-900;
+  }
+  .btn-round {
+    @apply flex size-16 items-center justify-center rounded-full bg-panel text-4xl font-bold text-zinc-200 transition active:scale-95 active:bg-zinc-800;
+  }
+}

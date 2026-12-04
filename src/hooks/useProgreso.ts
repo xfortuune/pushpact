@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { sb } from '../lib/supabase'
+import { todasLasSeries } from '../lib/datos'
 import type { DailySet, Profile, Test } from '../lib/types'
 
 export interface Peso {
@@ -8,21 +9,10 @@ export interface Peso {
   peso: number
 }
 
-/** Supabase devuelve como mucho 1000 filas por consulta: pedimos por páginas */
-async function todasLasSeries(): Promise<DailySet[]> {
-  const pagina = 1000
-  const todas: DailySet[] = []
-  for (let desde = 0; ; desde += pagina) {
-    const { data, error } = await sb()
-      .from('daily_sets')
-      .select('*')
-      .order('dia')
-      .order('numero_serie')
-      .range(desde, desde + pagina - 1)
-    if (error) throw error
-    todas.push(...((data as DailySet[]) ?? []))
-    if (!data || data.length < pagina) return todas
-  }
+export interface InsigniaGanada {
+  user_id: string
+  codigo: string
+  conseguida_at: string
 }
 
 /** Todos los datos de los dos para la pantalla Progreso */
@@ -31,17 +21,20 @@ export function useProgreso() {
   const [series, setSeries] = useState<DailySet[]>([])
   const [tests, setTests] = useState<Test[]>([])
   const [pesos, setPesos] = useState<Peso[]>([])
+  const [ganadas, setGanadas] = useState<InsigniaGanada[]>([])
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
 
   const cargar = useCallback(async () => {
     try {
-      const [p, s, t, w] = await Promise.all([
+      const [p, s, t, w, i] = await Promise.all([
         sb().from('profiles').select('*').order('created_at'),
         todasLasSeries(),
         sb().from('tests').select('*').order('dia'),
         sb().from('weights').select('*').order('fecha'),
+        sb().from('insignias').select('*'),
       ])
+      setGanadas((i.data as InsigniaGanada[]) ?? [])
       setPerfiles((p.data as Profile[]) ?? [])
       setSeries(s)
       setTests((t.data as Test[]) ?? [])
@@ -61,5 +54,5 @@ export function useProgreso() {
     return () => document.removeEventListener('visibilitychange', alVolver)
   }, [cargar])
 
-  return { cargando, error, perfiles, series, tests, pesos, recargar: cargar }
+  return { cargando, error, perfiles, series, tests, pesos, ganadas, recargar: cargar }
 }

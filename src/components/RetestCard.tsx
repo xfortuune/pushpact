@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { sb } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { maxParaDia } from '../lib/plan'
+import { avisarProgreso } from '../lib/datos'
 import { Stepper } from './Stepper'
 
 /** Tarjeta del re-test (días 15, 30 … 120): guarda el nuevo máximo y el plan se recalcula */
@@ -21,7 +22,10 @@ export function RetestCard({ dia }: { dia: number }) {
       .upsert({ user_id: session!.user.id, dia, max_reps: max }, { onConflict: 'user_id,dia' })
     setGuardando(false)
     if (error) setError(error.message)
-    else await recargar()
+    else {
+      await recargar()
+      avisarProgreso() // revisa insignias (p. ej. "Más fuerte")
+    }
   }
 
   if (hecho) {

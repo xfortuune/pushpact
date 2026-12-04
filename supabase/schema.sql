@@ -187,7 +187,15 @@ create or replace function public.feed_insignia()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
   insert into actividad (user_id, tipo, texto)
-  values (new.user_id, 'insignia', nombre_de(new.user_id) || ' ha conseguido una insignia: ' || new.codigo || ' 🏅');
+  values (new.user_id, 'insignia', nombre_de(new.user_id) || ' ha conseguido la insignia ' ||
+          case new.codigo
+            when 'racha_7'       then '🔥 Semana perfecta'
+            when 'mil_flexiones' then '💯 Club de los 1.000'
+            when 'primer_retest' then '📈 Más fuerte'
+            when 'dia_60'        then '⛰️ Mitad del camino'
+            when 'dia_120'       then '🏆 Reto completado'
+            else new.codigo
+          end);
   return new;
 end $$;
 drop trigger if exists trg_feed_insignia on public.insignias;

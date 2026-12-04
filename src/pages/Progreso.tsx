@@ -8,6 +8,7 @@ import { planConfig } from '../config/planConfig'
 import { Pantalla } from '../components/Pantalla'
 import { DayGrid, LeyendaGrid, TEXTO_ESTADO } from '../components/DayGrid'
 import { LineChart, type Serie } from '../components/LineChart'
+import { InsigniasGrid } from '../components/InsigniasGrid'
 import type { Profile } from '../lib/types'
 
 /** Colores de cada persona en las gráficas (validados para modo oscuro) */
@@ -18,7 +19,7 @@ const fmt = (n: number) => n.toLocaleString('es-ES')
 
 export function Progreso() {
   const { session, reto } = useAuth()
-  const { cargando, error, perfiles, series, tests, pesos, recargar } = useProgreso()
+  const { cargando, error, perfiles, series, tests, pesos, ganadas, recargar } = useProgreso()
   const [sel, setSel] = useState<number | null>(null)
   const uid = session!.user.id
 
@@ -147,6 +148,11 @@ export function Progreso() {
             </tbody>
           </table>
         </div>
+      </Seccion>
+
+      {/* Insignias */}
+      <Seccion titulo="Insignias">
+        <InsigniasGrid personas={personas} ganadas={ganadas} colorDe={color} />
       </Seccion>
 
       {/* Máximo */}

@@ -4,6 +4,8 @@ import { useDia } from '../hooks/useDia'
 import { diaDelReto, formatoLargo } from '../lib/dates'
 import { esDiaSuave, esDiaTest } from '../lib/plan'
 import { lanzarConfeti } from '../lib/confeti'
+import { avisarProgreso } from '../lib/datos'
+import { Feed } from '../components/Feed'
 import { planConfig } from '../config/planConfig'
 import { Pantalla } from '../components/Pantalla'
 import { SerieRow } from '../components/SerieRow'
@@ -56,7 +58,10 @@ function DiaActivo({ dia }: { dia: number }) {
   const previo = useRef<boolean | null>(null)
   useEffect(() => {
     if (d.cargando) return
-    if (previo.current === false && todoHecho) lanzarConfeti()
+    if (previo.current === false && todoHecho) {
+      lanzarConfeti()
+      avisarProgreso() // revisa insignias
+    }
     previo.current = todoHecho
   }, [todoHecho, d.cargando])
 
@@ -152,6 +157,7 @@ function DiaActivo({ dia }: { dia: number }) {
         castigosAmigo={a.castigosAmigo}
         error={a.error}
         onCastigar={a.ponerCastigo}
+        onAnimar={a.animar}
       />
 
       {/* Series de ayer, desbloqueadas con comodín */}
@@ -179,6 +185,8 @@ function DiaActivo({ dia }: { dia: number }) {
           )}
         </section>
       )}
+
+      <Feed />
 
       {editando && (
         <EditarReps

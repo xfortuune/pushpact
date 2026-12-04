@@ -119,7 +119,19 @@ export function useAmigo(dia: number) {
     [cargarCastigos],
   )
 
+  /** Mandar un "🔥 vamos" al amigo */
+  const animar = useCallback(
+    async (emoji = '🔥') => {
+      if (!amigo) return false
+      const { error } = await sb().from('cheers').insert({ from_user: uid, to_user: amigo.id, emoji })
+      if (error) setError(error.message)
+      return !error
+    },
+    [amigo, uid],
+  )
+
   return {
+    animar,
     cargando,
     error,
     amigo,

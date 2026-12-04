@@ -8,6 +8,7 @@ import { Progreso } from './pages/Progreso'
 import { Perfil } from './pages/Perfil'
 import { BottomNav } from './components/BottomNav'
 import { Logo } from './components/Logo'
+import { Avisos } from './components/Avisos'
 
 export default function App() {
   if (!supabase) return <FaltaConfig />
@@ -42,6 +43,7 @@ function Rutas() {
         <Route path="*" element={<Navigate to="/hoy" replace />} />
       </Routes>
       <BottomNav />
+      <Avisos />
     </>
   )
 }

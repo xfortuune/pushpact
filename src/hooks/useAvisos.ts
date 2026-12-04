@@ -1,0 +1,114 @@
+import { useCallback, useEffect, useState } from 'react'
+import { sb } from '../lib/supabase'
+import { useAuth } from './useAuth'
+import { todasLasSeries, EVENTO_PROGRESO } from '../lib/datos'
+import { calcularEstadisticas } from '../lib/stats'
+import { diaDelReto } from '../lib/dates'
+import { insignias, type Insignia } from '../config/insignias'
+import type { Test } from '../lib/types'
+
+export interface Cheer {
+  id: number
+  from_user: string
+  to_user: string
+  emoji: string
+  visto_at: string | null
+  created_at: string
+}
+
+/** Ánimos que me han mandado y aún no he visto (en tiempo real) */
+export function useCheersRecibidos() {
+  const { session } = useAuth()
+  const uid = session!.user.id
+  const [pendientes, setPendientes] = useState<Cheer[]>([])
+
+  const cargar = useCallback(async () => {
+    const { data } = await sb()
+      .from('cheers')
+      .select('*')
+      .eq('to_user', uid)
+      .is('visto_at', null)
+      .order('created_at')
+    setPendientes((data as Cheer[]) ?? [])
+  }, [uid])
+
+  useEffect(() => {
+    void cargar()
+    const canal = sb()
+      .channel(`cheers-${uid}-${Math.random().toString(36).slice(2)}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'cheers', filter: `to_user=eq.${uid}` },
+        (p) => {
+          setPendientes((l) => [...l, p.new as Cheer])
+          navigator.vibrate?.([80, 60, 80])
+        },
+      )
+      .subscribe()
+    const alVolver = () => document.visibilityState === 'visible' && void cargar()
+    document.addEventListener('visibilitychange', alVolver)
+    return () => {
+      document.removeEventListener('visibilitychange', alVolver)
+      void sb().removeChannel(canal)
+    }
+  }, [uid, cargar])
+
+  /** Marca todos como vistos */
+  const marcarVistos = useCallback(async () => {
+    const ids = pendientes.map((c) => c.id)
+    setPendientes([])
+    if (ids.length) await sb().from('cheers').update({ visto_at: new Date().toISOString() }).in('id', ids)
+  }, [pendientes])
+
+  return { pendientes, marcarVistos }
+}
+
+/**
+ * Comprueba qué insignias has conseguido y guarda las nuevas.
+ * Se ejecuta al abrir la app, al volver a ella y cada vez que hay progreso (día completado, re-test).
+ */
+export function useRevisarInsignias() {
+  const { session, reto } = useAuth()
+  const uid = session!.user.id
+  const [nuevas, setNuevas] = useState<Insignia[]>([])
+
+  const revisar = useCallback(async () => {
+    if (!reto) return
+    try {
+      const [series, tests, ya] = await Promise.all([
+        todasLasSeries(uid),
+        sb().from('tests').select('*').eq('user_id', uid).order('dia'),
+        sb().from('insignias').select('codigo').eq('user_id', uid),
+      ])
+      const tengo = new Set(((ya.data as { codigo: string }[]) ?? []).map((x) => x.codigo))
+      const stats = calcularEstadisticas(series, diaDelReto(reto.fecha_inicio))
+      const ctx = { stats, tests: (tests.data as Test[]) ?? [] }
+      const ganadas = insignias.filter((i) => !tengo.has(i.codigo) && i.conseguida(ctx))
+      if (ganadas.length === 0) return
+      const { error } = await sb()
+        .from('insignias')
+        .upsert(
+          ganadas.map((i) => ({ user_id: uid, codigo: i.codigo })),
+          { onConflict: 'user_id,codigo', ignoreDuplicates: true },
+        )
+      if (!error) setNuevas((l) => [...l, ...ganadas])
+    } catch {
+      // Sin conexión: ya se revisará la próxima vez
+    }
+  }, [uid, reto])
+
+  useEffect(() => {
+    void revisar()
+    const alVolver = () => document.visibilityState === 'visible' && void revisar()
+    const alProgresar = () => void revisar()
+    document.addEventListener('visibilitychange', alVolver)
+    window.addEventListener(EVENTO_PROGRESO, alProgresar)
+    return () => {
+      document.removeEventListener('visibilitychange', alVolver)
+      window.removeEventListener(EVENTO_PROGRESO, alProgresar)
+    }
+  }, [revisar])
+
+  const descartar = useCallback(() => setNuevas((l) => l.slice(1)), [])
+  return { nueva: nuevas[0] ?? null, descartar }
+}

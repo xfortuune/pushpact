@@ -12,10 +12,11 @@ interface Props {
   castigosAmigo: Castigo[]
   error: string
   onCastigar: (diaFallado: number, descripcion: string) => Promise<void>
+  onAnimar: (emoji: string) => Promise<boolean>
 }
 
 /** El día del amigo en tiempo real + elegir su minicastigo si ayer falló */
-export function AmigoCard({ dia, amigo, hoy, ayer, cargando, castigosAmigo, error, onCastigar }: Props) {
+export function AmigoCard({ dia, amigo, hoy, ayer, cargando, castigosAmigo, error, onCastigar, onAnimar }: Props) {
   if (cargando) return <div className="mt-8 h-32 animate-pulse rounded-2xl bg-panel" />
 
   if (!amigo) {
@@ -93,7 +94,9 @@ export function AmigoCard({ dia, amigo, hoy, ayer, cargando, castigosAmigo, erro
         </>
       )}
 
-      {ayerFallado && !castigoAyer && <ElegirCastigo nombre={amigo.nombre} dia={dia - 1} onElegir={onCastigar} />}
+      <BotonAnimar nombre={amigo.nombre} onAnimar={onAnimar} />
+
+      {ayerFallado && !castigoAyer &&<ElegirCastigo nombre={amigo.nombre} dia={dia - 1} onElegir={onCastigar} />}
       {castigoAyer && (
         <p className="mt-4 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-300">
           😈 Castigo por el día {castigoAyer.dia}: <b>{castigoAyer.descripcion}</b>{' '}
@@ -106,6 +109,55 @@ export function AmigoCard({ dia, amigo, hoy, ayer, cargando, castigosAmigo, erro
       )}
       {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
     </section>
+  )
+}
+
+/** "🔥 vamos" con pausa de 30 s para no saturar al otro */
+function BotonAnimar({ nombre, onAnimar }: { nombre: string; onAnimar: (emoji: string) => Promise<boolean> }) {
+  const [enviado, setEnviado] = useState(false)
+  const [enviando, setEnviando] = useState(false)
+
+  async function animar(emoji: string) {
+    setEnviando(true)
+    const ok = await onAnimar(emoji)
+    setEnviando(false)
+    if (ok) {
+      setEnviado(true)
+      navigator.vibrate?.(40)
+      setTimeout(() => setEnviado(false), 30_000)
+    }
+  }
+
+  if (enviado) {
+    return (
+      <div className="mt-4 rounded-2xl bg-lime/10 px-4 py-3 text-center font-semibold text-lime">
+        ¡Ánimo enviado a {nombre}! 🚀
+      </div>
+    )
+  }
+
+  return (
+    <div className="mt-4 flex gap-2">
+      <button
+        disabled={enviando}
+        onClick={() => void animar('🔥')}
+        className="flex-1 whitespace-nowrap rounded-2xl bg-orange px-4 py-3.5 text-lg font-bold text-ink active:scale-[0.98] disabled:opacity-50"
+        aria-label={`Mandar un "vamos" a ${nombre}`}
+      >
+        🔥 ¡Vamos!
+      </button>
+      {['💪', '👏'].map((e) => (
+        <button
+          key={e}
+          disabled={enviando}
+          onClick={() => void animar(e)}
+          className="rounded-2xl bg-zinc-800 px-4 text-2xl active:scale-95 disabled:opacity-50"
+          aria-label={`Mandar ${e}`}
+        >
+          {e}
+        </button>
+      ))}
+    </div>
   )
 }
 

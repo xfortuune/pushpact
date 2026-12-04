@@ -3,6 +3,7 @@ import { useAuth } from '../hooks/useAuth'
 import { sb } from '../lib/supabase'
 import { diaDelReto, fechaFin, formatoLargo } from '../lib/dates'
 import { Pantalla } from '../components/Pantalla'
+import { InstalarApp } from '../components/InstalarApp'
 
 export function Perfil() {
   const { profile, tests, reto, session, recargar, salir } = useAuth()
@@ -39,6 +40,8 @@ export function Perfil() {
         <Dato titulo="Máximo actual" valor={ultimoMax ?? '—'} />
         <Dato titulo="Peso inicial" valor={profile.peso_inicial ? `${profile.peso_inicial} kg` : '—'} />
       </div>
+
+      <InstalarApp />
 
       <Bloque titulo="Tu nombre">
         <input className="input" value={nombre} maxLength={40} onChange={(e) => setNombre(e.target.value)} />

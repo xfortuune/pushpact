@@ -52,3 +52,24 @@ La *anon key* es pública por diseño (va dentro de la app); lo que protege los 
 6. Cada `git push` a `main` vuelve a desplegar solo.
 
 Si cambias una variable de entorno en Vercel, haz **Deployments → ⋯ → Redeploy** para que se aplique.
+
+## 6. Instalar la app en el móvil
+
+Abre la URL de Vercel en el móvil e inicia sesión **ahí mismo** con el enlace mágico (el enlace del correo hay que abrirlo en el mismo navegador).
+
+**iPhone (Safari)**
+1. Abre la URL en **Safari** (en Chrome de iPhone no se puede instalar).
+2. Botón **Compartir** ⬆️ → **Añadir a pantalla de inicio** → **Añadir**.
+3. Ábrela desde el icono: se ve a pantalla completa, sin barra del navegador.
+
+> En iPhone, la app instalada tiene su propia sesión, separada de Safari. Si al abrirla te pide entrar otra vez, pide el enlace mágico desde la app instalada y ábrelo desde el correo.
+
+**Android (Chrome)**
+1. Abre la URL en Chrome.
+2. En la pestaña **Hoy** o en **Perfil** sale la tarjeta **Instalar PushPact** → **Instalar app**. (También en el menú ⋮ → **Instalar aplicación**.)
+
+Las actualizaciones se instalan solas: cada vez que hagas `git push`, la próxima vez que abráis la app ya tendrá la versión nueva.
+
+## Cambiar el icono
+
+Edita `public/icon.svg` y ejecuta `npm run iconos`: regenera todos los tamaños (Android, iPhone, favicon).

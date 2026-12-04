@@ -6,6 +6,7 @@ import { esDiaSuave, esDiaTest } from '../lib/plan'
 import { lanzarConfeti } from '../lib/confeti'
 import { avisarProgreso } from '../lib/datos'
 import { Feed } from '../components/Feed'
+import { InstalarApp } from '../components/InstalarApp'
 import { planConfig } from '../config/planConfig'
 import { Pantalla } from '../components/Pantalla'
 import { SerieRow } from '../components/SerieRow'
@@ -82,6 +83,7 @@ function DiaActivo({ dia }: { dia: number }) {
         <span className="text-3xl text-zinc-600">/{planConfig.totalDias}</span>
       </h1>
       <Etiqueta tipo={esTest ? 'test' : esDiaSuave(dia) ? 'suave' : 'normal'} />
+      <InstalarApp descartable />
 
       {/* Barra de progreso del día */}
       <div className="mt-5">

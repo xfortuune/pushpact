@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#0b0d10"/>
+  <!-- Dos chevrons hacia arriba: progreso. El de abajo naranja, el de arriba lima -->
+  <path d="M136 376 L256 256 L376 376" fill="none" stroke="#ff7a2f" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M136 256 L256 136 L376 256" fill="none" stroke="#c6ff3d" stroke-width="56" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

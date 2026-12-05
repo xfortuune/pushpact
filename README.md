@@ -2,7 +2,7 @@
 
 Reto de flexiones de 120 días entre dos amigos. Al terminar, viaje en grupo.
 
-PWA mobile-first (se instala en la pantalla de inicio del móvil) hecha con React + Vite + TypeScript + Tailwind, Supabase (auth con enlace mágico, Postgres y Realtime) y desplegada en Vercel.
+PWA mobile-first (se instala en la pantalla de inicio del móvil) hecha con React + Vite + TypeScript + Tailwind, Supabase (auth con email y contraseña, Postgres y Realtime) y desplegada en Vercel.
 
 ## Qué hace
 

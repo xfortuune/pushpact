@@ -16,22 +16,25 @@
 2. Pega el contenido entero de [`supabase/schema.sql`](supabase/schema.sql) y pulsa **Run**.
 3. Debe salir *Success. No rows returned*. Puedes comprobarlo en **Table Editor**: verás `reto`, `profiles`, `tests`, `daily_sets`…
 
-## 3. Configurar el login con enlace mágico
+## 3. Configurar el login (email + contraseña)
 
-1. **Authentication → Sign In / Providers → Email**: deja *Email* activado (viene así por defecto).
+El login es con email y contraseña, sin correos de por medio (el correo gratuito de Supabase solo envía a miembros de tu organización y no deja editar plantillas).
+
+1. **Authentication → Sign In / Providers**:
+   - *Email* activado (viene así por defecto).
+   - **Confirm email: desactivado** → así, al pulsar *Crear cuenta* en la app ya se entra directamente.
 2. **Authentication → URL Configuration**:
-   - **Site URL**: `http://localhost:5173` mientras pruebas. Cuando despliegues, cámbiala a `https://pushpact.vercel.app` (o la URL que te dé Vercel).
-   - **Redirect URLs**: añade las dos: `http://localhost:5173/**` y `https://*.vercel.app/**`.
-3. **Que el correo traiga también un código de 6 dígitos** (necesario para entrar desde la app instalada en iPhone): **Authentication → Emails → Magic Link** y cambia el contenido por:
-   ```html
-   <h2>Entra en PushPact 💪</h2>
-   <p>Tu código: <strong style="font-size:28px;letter-spacing:6px">{{ .Token }}</strong></p>
-   <p>O pulsa aquí desde el navegador: <a href="{{ .ConfirmationURL }}">Entrar</a></p>
-   ```
-   Haz lo mismo en **Confirm signup** (es el correo que llega la primera vez que entra cada uno). Si en tu proyecto el código sale de 8 dígitos, ponlo a 6 en **Authentication → Sign In / Providers → Email → Email OTP Length**.
-4. (Recomendado, cuando ya hayáis entrado los dos) **Authentication → Sign In / Providers → "Allow new users to sign up"**: desactívalo. Así nadie más puede entrar aunque el repo sea público. Si lo desactivas antes, invita a cada uno desde **Authentication → Users → Invite user**.
+   - **Site URL**: `https://pushpact.vercel.app` (o la URL que te dé Vercel).
+   - **Redirect URLs**: `http://localhost:5173/**` y `https://*.vercel.app/**`.
+3. Cada uno abre la app → **Crear cuenta** → email + contraseña (mín. 6 caracteres).
+4. **Cuando ya tengáis cuenta los dos**: **Authentication → Sign In / Providers → "Allow new users to sign up"**: desactívalo. Así nadie más puede crearse una cuenta aunque el repo sea público.
 
-> El correo gratuito de Supabase permite unos pocos emails por hora. Para dos personas sobra; si alguna vez llega tarde, espera un poco.
+¿Contraseña olvidada? En Supabase → **SQL Editor** (no borres el usuario: se borrarían todos sus datos del reto):
+```sql
+update auth.users
+set encrypted_password = extensions.crypt('NUEVA_CONTRASEÑA', extensions.gen_salt('bf'))
+where email = 'su@email.com';
+```
 
 ## 4. Variables de entorno en local
 
@@ -66,7 +69,7 @@ Si cambias una variable de entorno en Vercel, haz **Deployments → ⋯ → Rede
 1. Abre la URL en **Safari**.
 2. Botón **Compartir** ⬆️ → **Añadir a pantalla de inicio** → **Añadir**.
 3. Ábrela desde el icono: se ve a pantalla completa, sin barra del navegador.
-4. Para entrar, pon tu email y **escribe el código de 6 dígitos** del correo. No pulses el enlace: en iPhone el enlace siempre se abre en Safari, y la app instalada tiene su propia sesión, separada de Safari.
+4. Entra con tu email y contraseña. Ojo: la app instalada tiene su propia sesión, separada de Safari, así que tendrás que entrar también dentro de la app.
 
 **Android (Chrome)**
 1. Abre la URL en Chrome.

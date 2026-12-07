@@ -49,7 +49,7 @@ export function Login() {
   return (
     <div className="flex min-h-dvh flex-col justify-center px-6 pb-[env(safe-area-inset-bottom)]">
       <Logo className="mb-2" />
-      <p className="mb-8 text-lg text-zinc-400">120 días. 2 amigos. 1 viaje.</p>
+      <p className="mb-8 text-lg text-zinc-400">Tu reto de flexiones. Solo o con un amigo.</p>
 
       <div className="mb-5 grid grid-cols-2 rounded-2xl bg-panel p-1" role="tablist">
         {(['entrar', 'crear'] as const).map((m) => (

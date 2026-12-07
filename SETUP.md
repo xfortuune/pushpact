@@ -14,7 +14,7 @@
 
 1. Menú izquierdo → **SQL Editor** → **New query**.
 2. Pega el contenido entero de [`supabase/schema.sql`](supabase/schema.sql) y pulsa **Run**.
-3. Debe salir *Success. No rows returned*. Puedes comprobarlo en **Table Editor**: verás `reto`, `profiles`, `tests`, `daily_sets`…
+3. Debe salir *Success. No rows returned*. Puedes comprobarlo en **Table Editor**: verás `retos`, `profiles`, `tests`, `daily_sets`…
 
 ## 3. Configurar el login (email + contraseña)
 

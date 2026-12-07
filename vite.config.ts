@@ -11,9 +11,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png', 'icon.svg'],
       manifest: {
-        name: 'PushPact · Reto 120 días',
+        name: 'PushPact · Reto de flexiones',
         short_name: 'PushPact',
-        description: 'Reto de flexiones de 120 días entre dos amigos',
+        description: 'Reto de flexiones de 30 a 120 días, solo o con un amigo',
         lang: 'es',
         start_url: '/hoy',
         scope: '/',

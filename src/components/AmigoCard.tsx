@@ -23,8 +23,10 @@ export function AmigoCard({ dia, amigo, hoy, ayer, cargando, castigosAmigo, erro
     return (
       <section className="card mt-8 text-center">
         <div className="text-3xl">👀</div>
-        <p className="mt-2 font-semibold">Tu compañero aún no se ha unido</p>
-        <p className="mt-1 text-sm text-zinc-400">Pásale el enlace de la app para que haga su test inicial.</p>
+        <p className="mt-2 font-semibold">Tu compañero no se unió</p>
+        <p className="mt-1 text-sm text-zinc-400">
+          El reto empezó sin él, así que lo estás haciendo en solitario. ¡Sigue a tope! 💪
+        </p>
       </section>
     )
   }

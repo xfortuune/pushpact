@@ -81,7 +81,7 @@ export function useRevisarInsignias() {
         sb().from('insignias').select('codigo').eq('user_id', uid),
       ])
       const tengo = new Set(((ya.data as { codigo: string }[]) ?? []).map((x) => x.codigo))
-      const stats = calcularEstadisticas(series, diaDelReto(reto.fecha_inicio))
+      const stats = calcularEstadisticas(series, diaDelReto(reto.fecha_inicio), reto.duracion)
       const ctx = { stats, tests: (tests.data as Test[]) ?? [] }
       const ganadas = insignias.filter((i) => !tengo.has(i.codigo) && i.conseguida(ctx))
       if (ganadas.length === 0) return

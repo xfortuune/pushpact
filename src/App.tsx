@@ -22,7 +22,7 @@ export default function App() {
 }
 
 function Rutas() {
-  const { cargando, session, profile, tests } = useAuth()
+  const { cargando, session, profile, tests, reto } = useAuth()
 
   if (cargando) {
     return (
@@ -32,7 +32,7 @@ function Rutas() {
     )
   }
   if (!session) return <Login />
-  if (!profile || !tests.some((t) => t.dia === 0)) return <Onboarding />
+  if (!profile || !reto || !tests.some((t) => t.dia === 0)) return <Onboarding />
 
   return (
     <>

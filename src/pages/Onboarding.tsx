@@ -1,55 +1,157 @@
 import { useState, type ReactNode } from 'react'
 import { sb } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
-import { hoyISO } from '../lib/dates'
-import { planDelDia } from '../lib/plan'
+import { fechaDeDia, fechaFin, formatoLargo, hoyISO } from '../lib/dates'
+import { configDificultad, planConfig, type Dificultad, type Duracion, type Modo } from '../config/planConfig'
 import { Logo } from '../components/Logo'
 import { Stepper } from '../components/Stepper'
+import { PlanCalendario } from '../components/PlanCalendario'
 
-type Paso = 'nombre' | 'test' | 'peso' | 'listo'
+type Paso = 'nombre' | 'modo' | 'coop' | 'codigo' | 'duracion' | 'dificultad' | 'inicio' | 'test' | 'peso' | 'resumen'
 
+interface RetoAjeno {
+  modo: Modo
+  duracion: Duracion
+  dificultad: Dificultad
+  fecha_inicio: string
+  creador: string
+  miembros: number
+}
+
+const DESC_DURACION: Record<Duracion, string> = {
+  30: 'Un mes para coger el hábito',
+  60: 'Dos meses: se nota el cambio',
+  90: 'Tres meses de transformación',
+  120: 'El reto completo, 4 meses',
+}
+
+/** Próximo lunes (o el de la semana que viene si hoy es lunes) */
+function proximoLunes(): string {
+  const hoy = hoyISO()
+  const dow = new Date(`${hoy}T00:00:00Z`).getUTCDay() // 0 domingo … 1 lunes
+  const faltan = ((8 - dow) % 7) || 7
+  return fechaDeDia(hoy, faltan + 1)
+}
+
+/**
+ * Primera vez en la app: nombre → camino (solo / cooperativo, duración, dificultad, inicio)
+ * → test inicial → peso → calendario generado.
+ * En cooperativo, el segundo se une con el código de 6 letras y usa el mismo camino.
+ */
 export function Onboarding() {
-  const { session, profile, tests, recargar } = useAuth()
-  const [paso, setPaso] = useState<Paso>(profile ? 'test' : 'nombre')
+  const { session, profile, tests, reto, recargar } = useAuth()
+  const uid = session!.user.id
+  const testHecho = tests.some((t) => t.dia === 0)
+
+  // Si ya tiene reto (se cortó a medias), solo falta el test
+  const [paso, setPaso] = useState<Paso>(profile ? (reto ? 'test' : 'modo') : 'nombre')
+  const [historial, setHistorial] = useState<Paso[]>([])
   const [nombre, setNombre] = useState(profile?.nombre ?? '')
+  const [modo, setModo] = useState<Modo>('solo')
+  const [unirse, setUnirse] = useState(false)
+  const [codigo, setCodigo] = useState('')
+  const [ajeno, setAjeno] = useState<RetoAjeno | null>(null)
+  const [duracion, setDuracion] = useState<Duracion>(60)
+  const [dificultad, setDificultad] = useState<Dificultad>('moderada')
+  const [inicio, setInicio] = useState(hoyISO())
   const [max, setMax] = useState(tests.find((t) => t.dia === 0)?.max_reps ?? 15)
   const [peso, setPeso] = useState('')
-  const [guardando, setGuardando] = useState(false)
+  const [cargando, setCargando] = useState(false)
   const [error, setError] = useState('')
 
-  const uid = session!.user.id
+  function ir(p: Paso) {
+    setError('')
+    setHistorial((h) => [...h, paso])
+    setPaso(p)
+  }
+  function atras() {
+    setError('')
+    setHistorial((h) => {
+      const prev = h.at(-1)
+      if (prev) setPaso(prev)
+      return h.slice(0, -1)
+    })
+  }
+  /** Tras elegir el camino: test y peso (si no están hechos) y resumen */
+  const despuesDelCamino = () => ir(testHecho ? 'resumen' : 'test')
 
-  async function guardar() {
-    setGuardando(true)
+  // Camino efectivo (el propio o el del reto al que me uno)
+  const camino = reto ?? (unirse && ajeno ? ajeno : { modo, duracion, dificultad, fecha_inicio: inicio })
+
+  async function buscarCodigo() {
+    setCargando(true)
+    setError('')
+    const { data, error } = await sb().rpc('ver_reto_por_codigo', { p_codigo: codigo })
+    setCargando(false)
+    const r = (data as RetoAjeno[] | null)?.[0]
+    if (error) return setError(error.message)
+    if (!r) return setError('No hay ningún reto con ese código. Revísalo.')
+    if (r.modo !== 'coop') return setError('Ese reto es individual.')
+    if (r.miembros >= 2) return setError('Ese reto ya tiene dos personas.')
+    if (r.fecha_inicio < hoyISO()) return setError('Ese reto ya ha empezado: pídele que cree uno nuevo.')
+    setAjeno(r)
+  }
+
+  async function empezar() {
+    setCargando(true)
     setError('')
     try {
       const pesoNum = peso ? Number(peso.replace(',', '.')) : null
       const p = await sb()
         .from('profiles')
-        .upsert({ id: uid, nombre: nombre.trim(), peso_inicial: pesoNum }, { onConflict: 'id' })
+        .upsert(
+          { id: uid, nombre: nombre.trim(), ...(pesoNum || !profile ? { peso_inicial: pesoNum } : {}) },
+          { onConflict: 'id' },
+        )
       if (p.error) throw p.error
-      const t = await sb().from('tests').upsert({ user_id: uid, dia: 0, max_reps: max }, { onConflict: 'user_id,dia' })
-      if (t.error) throw t.error
+
+      const r = reto
+        ? { error: null }
+        : unirse
+        ? await sb().rpc('unirse_a_reto', { p_codigo: codigo })
+        : await sb().rpc('crear_reto', {
+            p_modo: modo,
+            p_duracion: duracion,
+            p_dificultad: dificultad,
+            p_fecha_inicio: inicio,
+          })
+      if (r.error) throw r.error
+
+      if (!testHecho) {
+        const t = await sb().from('tests').upsert({ user_id: uid, dia: 0, max_reps: max }, { onConflict: 'user_id,dia' })
+        if (t.error) throw t.error
+      }
       if (pesoNum) {
         const w = await sb().from('weights').upsert({ user_id: uid, fecha: hoyISO(), peso: pesoNum })
         if (w.error) throw w.error
       }
-      setPaso('listo')
+      await recargar()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setGuardando(false)
+      setError(traducir(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e)))
+      setCargando(false)
     }
   }
 
-  const dia1 = planDelDia(1, max)
+  const total = profile ? 9 : 10
+  const n = historial.length + 1
 
   return (
-    <div className="flex min-h-dvh flex-col px-6 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-      <Logo small className="mb-8" />
+    <div className="flex min-h-dvh flex-col px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div className="mb-6 flex items-center justify-between">
+        {historial.length > 0 ? (
+          <button className="-ml-2 px-2 py-1 text-2xl text-zinc-400" onClick={atras} aria-label="Atrás">
+            ←
+          </button>
+        ) : (
+          <Logo small />
+        )}
+        <div className="h-1.5 w-28 overflow-hidden rounded-full bg-zinc-800" aria-hidden>
+          <div className="h-full bg-lime transition-all" style={{ width: `${Math.min(100, (n / total) * 100)}%` }} />
+        </div>
+      </div>
 
       {paso === 'nombre' && (
-        <Seccion titulo="¿Cómo te llamas?" sub="Así te verá tu compañero de reto.">
+        <Seccion titulo="¿Cómo te llamas?" sub="Así te verá tu compañero si hacéis el reto juntos.">
           <input
             autoFocus
             className="input"
@@ -58,9 +160,168 @@ export function Onboarding() {
             onChange={(e) => setNombre(e.target.value)}
             placeholder="Tu nombre"
           />
-          <button className="btn-primary mt-auto" disabled={!nombre.trim()} onClick={() => setPaso('test')}>
-            Siguiente
-          </button>
+          <Siguiente disabled={!nombre.trim()} onClick={() => ir('modo')} />
+        </Seccion>
+      )}
+
+      {paso === 'modo' && (
+        <Seccion titulo="Elige tu camino" sub="¿Cómo quieres hacer el reto?">
+          <Opcion
+            emoji="🧍"
+            titulo="Solo"
+            texto="Tu reto, a tu ritmo. Sin compañero."
+            activa={modo === 'solo'}
+            onClick={() => setModo('solo')}
+          />
+          <Opcion
+            emoji="🤝"
+            titulo="Cooperativo"
+            texto="Con un amigo: veis el progreso del otro en directo, os animáis y os ponéis castigos."
+            activa={modo === 'coop'}
+            onClick={() => setModo('coop')}
+          />
+          <Siguiente
+            onClick={() => {
+              setUnirse(false)
+              ir(modo === 'coop' ? 'coop' : 'duracion')
+            }}
+          />
+        </Seccion>
+      )}
+
+      {paso === 'coop' && (
+        <Seccion titulo="Reto cooperativo" sub="Uno crea el reto y el otro se une con un código.">
+          <Opcion
+            emoji="✨"
+            titulo="Crear un reto nuevo"
+            texto="Eliges duración y dificultad, y te damos un código para tu amigo."
+            activa={!unirse}
+            onClick={() => setUnirse(false)}
+          />
+          <Opcion
+            emoji="🔑"
+            titulo="Tengo un código"
+            texto="Tu amigo ya ha creado el reto y te ha pasado su código."
+            activa={unirse}
+            onClick={() => setUnirse(true)}
+          />
+          <Siguiente onClick={() => ir(unirse ? 'codigo' : 'duracion')} />
+        </Seccion>
+      )}
+
+      {paso === 'codigo' && (
+        <Seccion titulo="Código del reto" sub="Son 6 letras o números. Te lo ha pasado tu amigo.">
+          <input
+            autoFocus
+            className="input text-center font-display text-4xl tracking-[0.3em] uppercase"
+            value={codigo}
+            maxLength={6}
+            autoCapitalize="characters"
+            autoComplete="off"
+            onChange={(e) => {
+              setCodigo(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+              setAjeno(null)
+            }}
+            placeholder="ABC123"
+            aria-label="Código del reto"
+          />
+          {!ajeno && (
+            <button className="btn-secondary" disabled={codigo.length !== 6 || cargando} onClick={buscarCodigo}>
+              {cargando ? 'Buscando…' : 'Buscar reto'}
+            </button>
+          )}
+          {ajeno && (
+            <div className="card border-lime/40">
+              <p className="text-sm text-zinc-400">Reto de</p>
+              <p className="font-display text-3xl">{ajeno.creador}</p>
+              <ResumenCamino camino={ajeno} />
+            </div>
+          )}
+          {error && <p className="text-center text-sm text-red-400">{error}</p>}
+          {ajeno && <Siguiente texto="Unirme a este reto" onClick={despuesDelCamino} />}
+        </Seccion>
+      )}
+
+      {paso === 'duracion' && (
+        <Seccion titulo="¿Cuántos días?" sub="Se puede cambiar hasta el día que empiece.">
+          <div className="grid grid-cols-2 gap-3">
+            {planConfig.duraciones.map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => setDuracion(d)}
+                aria-pressed={duracion === d}
+                className={`rounded-2xl border-2 p-4 text-left transition ${
+                  duracion === d ? 'border-lime bg-lime/10' : 'border-zinc-800 bg-panel'
+                }`}
+              >
+                <div className="font-display text-5xl leading-none">{d}</div>
+                <div className="text-sm font-semibold text-zinc-300">días</div>
+                <div className="mt-1 text-xs text-zinc-500">{DESC_DURACION[d]}</div>
+              </button>
+            ))}
+          </div>
+          <Siguiente onClick={() => ir('dificultad')} />
+        </Seccion>
+      )}
+
+      {paso === 'dificultad' && (
+        <Seccion
+          titulo="Dificultad"
+          sub={modo === 'coop' ? 'Será la misma para los dos.' : 'Cambia el volumen y las reglas del reto.'}
+        >
+          {(Object.keys(planConfig.dificultades) as Dificultad[]).map((d) => {
+            const c = planConfig.dificultades[d]
+            return (
+              <Opcion
+                key={d}
+                emoji={c.emoji}
+                titulo={c.nombre}
+                texto={c.descripcion}
+                activa={dificultad === d}
+                onClick={() => setDificultad(d)}
+              />
+            )
+          })}
+          <Siguiente onClick={() => ir('inicio')} />
+        </Seccion>
+      )}
+
+      {paso === 'inicio' && (
+        <Seccion titulo="¿Cuándo empiezas?" sub={`Terminarás el ${formatoLargo(fechaFin(inicio, duracion))}.`}>
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              { t: 'Hoy', f: hoyISO() },
+              { t: 'Mañana', f: fechaDeDia(hoyISO(), 2) },
+              { t: 'El lunes', f: proximoLunes() },
+            ].map((o) => (
+              <button
+                key={o.t}
+                type="button"
+                onClick={() => setInicio(o.f)}
+                aria-pressed={inicio === o.f}
+                className={`rounded-2xl border-2 px-2 py-3 font-semibold transition ${
+                  inicio === o.f ? 'border-lime bg-lime/10 text-lime' : 'border-zinc-800 bg-panel'
+                }`}
+              >
+                {o.t}
+              </button>
+            ))}
+          </div>
+          <label className="flex flex-col gap-1.5">
+            <span className="text-sm text-zinc-400">U otra fecha</span>
+            <input
+              type="date"
+              className="input"
+              min={hoyISO()}
+              value={inicio}
+              onChange={(e) => e.target.value && setInicio(e.target.value)}
+            />
+          </label>
+          {modo === 'coop' && (
+            <p className="text-sm text-zinc-500">Tu amigo tiene que unirse con el código antes de esa fecha.</p>
+          )}
+          <Siguiente onClick={despuesDelCamino} />
         </Seccion>
       )}
 
@@ -73,9 +334,7 @@ export function Onboarding() {
             <li>❌ Sin rodillas, sin parar a descansar</li>
           </ul>
           <Stepper value={max} onChange={setMax} min={1} max={200} label="flexiones" />
-          <button className="btn-primary mt-auto" onClick={() => setPaso('peso')}>
-            Siguiente
-          </button>
+          <Siguiente onClick={() => ir('peso')} />
         </Seccion>
       )}
 
@@ -91,49 +350,115 @@ export function Onboarding() {
             />
             <span className="absolute right-5 top-1/2 -translate-y-1/2 text-zinc-500">kg</span>
           </div>
-          <div className="mt-auto flex flex-col gap-3">
-            <button className="btn-primary" disabled={guardando} onClick={guardar}>
-              {guardando ? 'Guardando…' : peso ? 'Guardar y ver mi plan' : 'Saltar y ver mi plan'}
-            </button>
-            {error && <p className="text-center text-sm text-red-400">{error}</p>}
-          </div>
+          <Siguiente texto={peso ? 'Siguiente' : 'Saltar'} onClick={() => ir('resumen')} />
         </Seccion>
       )}
 
-      {paso === 'listo' && (
-        <Seccion titulo={`¡A por ello, ${nombre.trim()}! 🔥`} sub={`Con un máximo de ${max}, tu día 1 queda así:`}>
-          <div className="card space-y-2">
-            {dia1.series.map((r, i) => (
-              <div key={i} className="flex items-center justify-between text-lg">
-                <span className="text-zinc-400">Serie {i + 1}</span>
-                <span className="font-display text-2xl text-lime">{r}</span>
-              </div>
-            ))}
-            <div className="flex items-center justify-between border-t border-zinc-800 pt-2">
-              <span className="font-semibold">Total</span>
-              <span className="font-display text-2xl">{dia1.total}</span>
-            </div>
+      {paso === 'resumen' && (
+        <Seccion titulo={`Tu calendario, ${nombre.trim()} 🔥`} sub="Así queda tu reto de flexiones:">
+          <div className="card">
+            <ResumenCamino camino={camino} />
           </div>
+          <PlanCalendario
+            max={max}
+            duracion={camino.duracion}
+            dificultad={camino.dificultad}
+            fechaInicio={camino.fecha_inicio}
+          />
           <p className="text-sm text-zinc-500">
-            Cada 15 días harás un re-test y el plan se ajustará a tu nuevo máximo. Cada 7.º día es suave.
+            Cada 15 días haces un re-test y el plan se ajusta a tu nuevo máximo. Cada 7.º día es suave.
           </p>
-          <button className="btn-primary mt-auto" onClick={() => void recargar()}>
-            Empezar
-          </button>
+          <div className="mt-auto flex flex-col gap-3">
+            <button className="btn-primary" disabled={cargando} onClick={() => void empezar()}>
+              {cargando ? 'Preparando…' : unirse ? '¡Unirme y empezar! 🤝' : '¡Empezar el reto! 💪'}
+            </button>
+            {error && <p className="text-center text-sm text-red-400">{error}</p>}
+          </div>
         </Seccion>
       )}
     </div>
   )
 }
 
+/** Línea de resumen: modo · duración · dificultad · fecha */
+function ResumenCamino({
+  camino,
+}: {
+  camino: { modo: Modo; duracion: number; dificultad: string; fecha_inicio: string }
+}) {
+  const dif = configDificultad(camino.dificultad)
+  return (
+    <div className="mt-2 flex flex-wrap gap-2 text-sm">
+      <Chip>{camino.modo === 'coop' ? '🤝 Cooperativo' : '🧍 Solo'}</Chip>
+      <Chip>📅 {camino.duracion} días</Chip>
+      <Chip>
+        {dif.emoji} {dif.nombre}
+      </Chip>
+      <Chip>🚀 {camino.fecha_inicio === hoyISO() ? 'Empieza hoy' : formatoLargo(camino.fecha_inicio)}</Chip>
+    </div>
+  )
+}
+
+function Chip({ children }: { children: ReactNode }) {
+  return <span className="rounded-full bg-zinc-800 px-3 py-1 font-semibold text-zinc-200">{children}</span>
+}
+
+function Opcion({
+  emoji,
+  titulo,
+  texto,
+  activa,
+  onClick,
+}: {
+  emoji: string
+  titulo: string
+  texto: string
+  activa: boolean
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={activa}
+      className={`flex items-start gap-4 rounded-2xl border-2 p-4 text-left transition ${
+        activa ? 'border-lime bg-lime/10' : 'border-zinc-800 bg-panel'
+      }`}
+    >
+      <span className="text-4xl leading-none">{emoji}</span>
+      <span>
+        <span className="block font-display text-2xl leading-tight">{titulo}</span>
+        <span className="text-sm text-zinc-400">{texto}</span>
+      </span>
+    </button>
+  )
+}
+
+function Siguiente({ onClick, disabled, texto = 'Siguiente' }: { onClick: () => void; disabled?: boolean; texto?: string }) {
+  return (
+    <button className="btn-primary mt-auto" disabled={disabled} onClick={onClick}>
+      {texto}
+    </button>
+  )
+}
+
 function Seccion({ titulo, sub, children }: { titulo: string; sub: string; children: ReactNode }) {
   return (
-    <div className="flex flex-1 flex-col gap-5">
-      <div>
+    <div className="flex flex-1 flex-col gap-4">
+      <div className="mb-1">
         <h1 className="font-display text-4xl leading-tight">{titulo}</h1>
         <p className="mt-2 text-zinc-400">{sub}</p>
       </div>
       {children}
     </div>
   )
+}
+
+function traducir(msg: string): string {
+  if (/ya estás en un reto/i.test(msg)) return 'Ya estás en un reto. Recarga la app.'
+  if (/código no válido/i.test(msg)) return 'Ese código no existe.'
+  if (/ya tiene dos/i.test(msg)) return 'Ese reto ya tiene dos personas.'
+  if (/ya ha empezado/i.test(msg)) return 'Ese reto ya ha empezado.'
+  if (/fetch|network/i.test(msg)) return 'Sin conexión. Inténtalo de nuevo.'
+  return msg
 }

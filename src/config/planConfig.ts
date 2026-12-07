@@ -1,27 +1,75 @@
 // =====================================================================
-// planConfig.ts — todos los números del plan de 120 días.
-// Cambia aquí cualquier valor y el plan se recalcula solo.
+// planConfig.ts — todos los números del plan.
+// Cambia aquí cualquier valor y el calendario se recalcula solo.
 // =====================================================================
 
-export const planConfig = {
-  /** Duración total del reto */
-  totalDias: 120,
+export type Modo = 'solo' | 'coop'
+export type Duracion = 30 | 60 | 90 | 120
+export type Dificultad = 'facil' | 'moderada' | 'dificil'
 
-  /** Cada cuántos días hay re-test (15 → días 15, 30, 45 … 120) */
+export interface ConfigDificultad {
+  nombre: string
+  emoji: string
+  descripcion: string
+  /** Días normales: la intensidad (sobre tu máximo) sube linealmente dentro de cada bloque de re-test */
+  intensidadInicio: number
+  intensidadFin: number
+  /** Multiplicador de cada serie sobre la intensidad del día (una entrada = una serie) */
+  series: number[]
+  /** Día suave: número de series y % del máximo */
+  suave: { series: number; porcentaje: number }
+  /** Comodines para marcar el día de ayer en todo el reto (el SQL usa los mismos: 5/3/1) */
+  comodines: number
+  /** ¿Fallar un día añade una serie castigo al día siguiente? */
+  serieCastigo: boolean
+}
+
+export const planConfig = {
+  /** Duraciones que se pueden elegir (el máximo, 120, también está limitado en el SQL) */
+  duraciones: [30, 60, 90, 120] as Duracion[],
+
+  /** Dificultades: cambian el volumen y las reglas */
+  dificultades: {
+    facil: {
+      nombre: 'Fácil',
+      emoji: '🌱',
+      descripcion: 'Menos reps y 4 series. 5 comodines y sin serie castigo si fallas.',
+      intensidadInicio: 0.45,
+      intensidadFin: 0.62,
+      series: [1, 1, 0.9, 0.8],
+      suave: { series: 3, porcentaje: 0.4 },
+      comodines: 5,
+      serieCastigo: false,
+    },
+    moderada: {
+      nombre: 'Moderada',
+      emoji: '🔥',
+      descripcion: '5 series que suben poco a poco. 3 comodines y serie castigo si fallas.',
+      intensidadInicio: 0.55,
+      intensidadFin: 0.75,
+      series: [1, 1, 0.9, 0.9, 0.8],
+      suave: { series: 3, porcentaje: 0.45 },
+      comodines: 3,
+      serieCastigo: true,
+    },
+    dificil: {
+      nombre: 'Difícil',
+      emoji: '💀',
+      descripcion: '6 series cerca de tu máximo. 1 solo comodín y serie castigo si fallas.',
+      intensidadInicio: 0.62,
+      intensidadFin: 0.82,
+      series: [1, 1, 1, 0.9, 0.9, 0.8],
+      suave: { series: 4, porcentaje: 0.5 },
+      comodines: 1,
+      serieCastigo: true,
+    },
+  } satisfies Record<Dificultad, ConfigDificultad>,
+
+  /** Cada cuántos días hay re-test (15 → días 15, 30, 45 …) */
   cadaCuantosRetest: 15,
 
   /** Cada cuántos días hay un día suave (7 → días 7, 14, 21 …) */
   cadaCuantosSuave: 7,
-
-  /** Días normales: la intensidad (sobre tu máximo) sube linealmente dentro de cada bloque */
-  intensidadInicio: 0.55,
-  intensidadFin: 0.75,
-
-  /** Multiplicador de cada serie sobre la intensidad del día (5 series) */
-  series: [1, 1, 0.9, 0.9, 0.8],
-
-  /** Día suave: número de series y % del máximo */
-  suave: { series: 3, porcentaje: 0.45 },
 
   /** Día de re-test: series de calentamiento antes del test */
   calentamientoTest: { series: 2, porcentaje: 0.4 },
@@ -31,9 +79,6 @@ export const planConfig = {
 
   /** Mínimo de reps de cualquier serie */
   minimoReps: 1,
-
-  /** Comodines para marcar el día de ayer en todo el reto */
-  comodines: 3,
 
   /** Hucha del viaje: euros por día fallado si no se ha cambiado en Perfil */
   hucha: { eurosPorFalloDefecto: 2 },
@@ -90,3 +135,7 @@ export const planConfig = {
 } as const
 
 export type PlanConfig = typeof planConfig
+
+/** Configuración de una dificultad (con moderada por defecto si llega algo raro) */
+export const configDificultad = (d: string | null | undefined): ConfigDificultad =>
+  planConfig.dificultades[(d as Dificultad) in planConfig.dificultades ? (d as Dificultad) : 'moderada']

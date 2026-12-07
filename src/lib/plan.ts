@@ -1,4 +1,4 @@
-import { planConfig as cfg } from '../config/planConfig'
+import { planConfig as cfg, configDificultad, type ConfigDificultad } from '../config/planConfig'
 
 export type TipoDia = 'normal' | 'suave' | 'test'
 
@@ -31,8 +31,9 @@ export function maxParaDia(dia: number, tests: TestRegistro[]): number | null {
   return previos[0]?.max_reps ?? null
 }
 
-/** Calcula el plan de un día a partir de un máximo */
-export function planDelDia(dia: number, maxBase: number): DiaPlan {
+/** Calcula el plan de un día a partir de un máximo y la dificultad del reto */
+export function planDelDia(dia: number, maxBase: number, dificultad: string | ConfigDificultad): DiaPlan {
+  const dif = typeof dificultad === 'string' ? configDificultad(dificultad) : dificultad
   let tipo: TipoDia = 'normal'
   let series: number[]
 
@@ -43,29 +44,26 @@ export function planDelDia(dia: number, maxBase: number): DiaPlan {
     )
   } else if (esDiaSuave(dia)) {
     tipo = 'suave'
-    series = Array.from({ length: cfg.suave.series }, () => reps(maxBase * cfg.suave.porcentaje))
+    series = Array.from({ length: dif.suave.series }, () => reps(maxBase * dif.suave.porcentaje))
   } else {
     // Posición dentro del bloque: 1 … (cadaCuantosRetest - 1)
     const pos = ((dia - 1) % cfg.cadaCuantosRetest) + 1
     const pasos = cfg.cadaCuantosRetest - 2 // 13 con bloques de 15
     const t = pasos > 0 ? (pos - 1) / pasos : 0
-    const intensidad = cfg.intensidadInicio + (cfg.intensidadFin - cfg.intensidadInicio) * Math.min(1, t)
-    series = cfg.series.map((m) => reps(maxBase * intensidad * m))
+    const intensidad = dif.intensidadInicio + (dif.intensidadFin - dif.intensidadInicio) * Math.min(1, t)
+    series = dif.series.map((m) => reps(maxBase * intensidad * m))
   }
 
   return { dia, tipo, maxBase, series, total: series.reduce((a, b) => a + b, 0) }
 }
 
-/** Plan de un día usando los tests reales del usuario */
-export function planConTests(dia: number, tests: TestRegistro[]): DiaPlan | null {
-  const max = maxParaDia(dia, tests)
-  return max == null ? null : planDelDia(dia, max)
-}
-
 /** Reps de la serie castigo (al día siguiente de fallar) */
 export const repsCastigo = (maxBase: number) => reps(maxBase * cfg.castigo.porcentaje)
 
-/** Plan completo de 120 días con un máximo fijo (para previsualizar) */
-export function planCompleto(maxInicial: number): DiaPlan[] {
-  return Array.from({ length: cfg.totalDias }, (_, i) => planDelDia(i + 1, maxInicial))
+/**
+ * Calendario completo del reto con un máximo fijo (para previsualizar).
+ * Es una estimación: tras cada re-test el plan se ajusta a tu nuevo máximo.
+ */
+export function planCompleto(maxInicial: number, duracion: number, dificultad: string): DiaPlan[] {
+  return Array.from({ length: duracion }, (_, i) => planDelDia(i + 1, maxInicial, dificultad))
 }

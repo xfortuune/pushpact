@@ -31,12 +31,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return
     }
     const uid = s.user.id
-    const [p, t, r] = await Promise.all([
+    const [p, t] = await Promise.all([
       sb().from('profiles').select('*').eq('id', uid).maybeSingle(),
       sb().from('tests').select('*').eq('user_id', uid).order('dia'),
-      sb().from('reto').select('*').eq('id', 1).maybeSingle(),
     ])
-    setProfile((p.data as Profile) ?? null)
+    const perfil = (p.data as Profile) ?? null
+    // Mi reto (solo o cooperativo); sin reto todavía → hay que elegir el camino
+    const r = perfil?.reto_id
+      ? await sb().from('retos').select('*').eq('id', perfil.reto_id).maybeSingle()
+      : { data: null }
+    setProfile(perfil)
     setTests((t.data as Test[]) ?? [])
     setReto((r.data as Reto) ?? null)
   }, [])

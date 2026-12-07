@@ -3,14 +3,14 @@ import { sb } from '../lib/supabase'
 import { useAuth } from './useAuth'
 import { maxParaDia, planDelDia, repsCastigo } from '../lib/plan'
 import { diaCompleto } from '../lib/estadoDia'
-import { planConfig } from '../config/planConfig'
+import { configDificultad } from '../config/planConfig'
 import type { DailySet } from '../lib/types'
 
 type Fila = Omit<DailySet, 'updated_at'>
 
 /** Filas objetivo de un día según el plan (+ serie castigo si toca) */
-function filasDelPlan(uid: string, dia: number, maxBase: number, conCastigo: boolean): Fila[] {
-  const plan = planDelDia(dia, maxBase)
+function filasDelPlan(uid: string, dia: number, maxBase: number, conCastigo: boolean, dificultad: string): Fila[] {
+  const plan = planDelDia(dia, maxBase, dificultad)
   const filas: Fila[] = plan.series.map((reps, i) => ({
     user_id: uid,
     dia,
@@ -43,7 +43,12 @@ const ordenar = (s: DailySet[]) => [...s].sort((a, b) => a.numero_serie - b.nume
  * - Guarda cada cambio al instante (con actualización optimista).
  */
 export function useDia(dia: number) {
-  const { session, tests } = useAuth()
+  const { session, tests, reto } = useAuth()
+  const dif = configDificultad(reto?.dificultad)
+  const difRef = useRef(dif)
+  difRef.current = dif
+  const difNombre = useRef<string>('moderada')
+  difNombre.current = reto?.dificultad ?? 'moderada'
   const uid = session!.user.id
   const [hoy, setHoy] = useState<DailySet[]>([])
   const [ayer, setAyer] = useState<DailySet[]>([])
@@ -67,7 +72,7 @@ export function useDia(dia: number) {
     const maxBase = maxParaDia(dia, testsRef.current)
     if (filasHoy.length === 0 && maxBase != null) {
       // Primera vez que se abre hoy: crear las series del plan
-      const nuevas = filasDelPlan(uid, dia, maxBase, !ayerOk)
+      const nuevas = filasDelPlan(uid, dia, maxBase, !ayerOk && difRef.current.serieCastigo, difNombre.current)
       const ins = await sb()
         .from('daily_sets')
         .upsert(nuevas, { onConflict: 'user_id,dia,numero_serie', ignoreDuplicates: true })
@@ -144,7 +149,7 @@ export function useDia(dia: number) {
       // Ayer ni se abrió la app: crear sus series (sin castigo)
       const ins = await sb()
         .from('daily_sets')
-        .upsert(filasDelPlan(uid, dia - 1, maxAyer, false), {
+        .upsert(filasDelPlan(uid, dia - 1, maxAyer, false, difNombre.current), {
           onConflict: 'user_id,dia,numero_serie',
           ignoreDuplicates: true,
         })
@@ -154,7 +159,7 @@ export function useDia(dia: number) {
   }, [uid, dia, ayer.length, cargar])
 
   const ayerCompleto = dia === 1 || diaCompleto(ayer)
-  const comodinesRestantes = planConfig.comodines - comodines.length
+  const comodinesRestantes = Math.max(0, dif.comodines - comodines.length)
 
   return {
     cargando,

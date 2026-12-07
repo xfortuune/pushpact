@@ -1,5 +1,13 @@
+import type { Dificultad, Duracion, Modo } from '../config/planConfig'
+
 export interface Reto {
-  id: number
+  id: string
+  /** Código de 6 letras para invitar al compañero (modo cooperativo) */
+  codigo: string
+  creado_por: string
+  modo: Modo
+  duracion: Duracion
+  dificultad: Dificultad
   fecha_inicio: string
   fecha_viaje: string | null
   destino: string | null
@@ -26,6 +34,7 @@ export interface Profile {
   nombre: string
   avatar_url: string | null
   peso_inicial: number | null
+  reto_id: string | null
   created_at: string
 }
 

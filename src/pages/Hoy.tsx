@@ -7,7 +7,10 @@ import { lanzarConfeti } from '../lib/confeti'
 import { avisarProgreso } from '../lib/datos'
 import { Feed } from '../components/Feed'
 import { InstalarApp } from '../components/InstalarApp'
-import { planConfig } from '../config/planConfig'
+import { configDificultad } from '../config/planConfig'
+import { sb } from '../lib/supabase'
+import { InvitarAmigo } from '../components/InvitarAmigo'
+import { PlanCalendario } from '../components/PlanCalendario'
 import { Pantalla } from '../components/Pantalla'
 import { SerieRow } from '../components/SerieRow'
 import { EditarReps } from '../components/EditarReps'
@@ -24,30 +27,75 @@ export function Hoy() {
   if (!reto) return null
   const dia = diaDelReto(reto.fecha_inicio)
 
-  if (dia < 1) {
-    return (
-      <Pantalla>
-        <h1 className="font-display text-4xl">Calentando motores 🔥</h1>
-        <p className="mt-2 text-zinc-400">
-          El reto empieza el <b className="text-zinc-100">{formatoLargo(reto.fecha_inicio)}</b>. Faltan {1 - dia}{' '}
-          {1 - dia === 1 ? 'día' : 'días'}.
-        </p>
-      </Pantalla>
-    )
-  }
-  if (dia > planConfig.totalDias) {
+  if (dia < 1) return <AntesDeEmpezar dia={dia} />
+  if (dia > reto.duracion) {
     return (
       <Pantalla>
         <h1 className="font-display text-4xl">¡Reto terminado! 🏆</h1>
-        <p className="mt-2 text-zinc-400">120 días hechos. Ahora, a hacer las maletas.</p>
+        <p className="mt-2 text-zinc-400">
+          {reto.duracion} días hechos.{reto.fecha_viaje ? ' Ahora, a hacer las maletas.' : ' Eres una máquina.'}
+        </p>
       </Pantalla>
     )
   }
   return <DiaActivo dia={dia} />
 }
 
+/** Antes del día 1: cuenta atrás, invitación (cooperativo) y el calendario que viene */
+function AntesDeEmpezar({ dia }: { dia: number }) {
+  const { reto, tests, session } = useAuth()
+  const [companero, setCompanero] = useState<string | null | undefined>(undefined)
+  const uid = session!.user.id
+
+  useEffect(() => {
+    if (reto?.modo !== 'coop') return
+    const buscar = () =>
+      void sb()
+        .from('profiles')
+        .select('nombre')
+        .neq('id', uid)
+        .limit(1)
+        .maybeSingle()
+        .then(({ data }) => setCompanero((data as { nombre: string } | null)?.nombre ?? null))
+    buscar()
+    const alVolver = () => document.visibilityState === 'visible' && buscar()
+    document.addEventListener('visibilitychange', alVolver)
+    return () => document.removeEventListener('visibilitychange', alVolver)
+  }, [reto?.modo, uid])
+
+  if (!reto) return null
+  const faltan = 1 - dia
+  const max = [...tests].sort((a, b) => b.dia - a.dia)[0]?.max_reps ?? 15
+
+  return (
+    <Pantalla>
+      <h1 className="font-display text-4xl">Calentando motores 🔥</h1>
+      <p className="mt-2 text-zinc-400">
+        Tu reto de {reto.duracion} días empieza el <b className="text-zinc-100">{formatoLargo(reto.fecha_inicio)}</b>.
+        Faltan {faltan} {faltan === 1 ? 'día' : 'días'}.
+      </p>
+      <InstalarApp descartable />
+
+      {reto.modo === 'coop' &&
+        (companero === undefined ? null : companero ? (
+          <p className="card mt-5 text-center">
+            🤝 <b>{companero}</b> ya se ha unido. ¡Listos para empezar!
+          </p>
+        ) : (
+          <InvitarAmigo codigo={reto.codigo} className="mt-5" />
+        ))}
+
+      <h2 className="mb-3 mt-8 text-sm font-semibold uppercase tracking-widest text-zinc-500">Tu calendario</h2>
+      <PlanCalendario max={max} duracion={reto.duracion} dificultad={reto.dificultad} fechaInicio={reto.fecha_inicio} />
+    </Pantalla>
+  )
+}
+
 function DiaActivo({ dia }: { dia: number }) {
-  const { profile, tests } = useAuth()
+  const { profile, tests, reto } = useAuth()
+  const dif = configDificultad(reto?.dificultad)
+  const total = reto?.duracion ?? 0
+  const coop = reto?.modo === 'coop'
   const d = useDia(dia)
   const a = useAmigo(dia)
   const [editando, setEditando] = useState<DailySet | null>(null)
@@ -91,7 +139,7 @@ function DiaActivo({ dia }: { dia: number }) {
       <p className="text-sm font-semibold uppercase tracking-widest text-zinc-500">Hola, {profile?.nombre}</p>
       <h1 className="font-display text-6xl leading-none">
         Día <span className="text-lime">{dia}</span>
-        <span className="text-3xl text-zinc-600">/{planConfig.totalDias}</span>
+        <span className="text-3xl text-zinc-600">/{total}</span>
       </h1>
       <Etiqueta tipo={esTest ? 'test' : esDiaSuave(dia) ? 'suave' : 'normal'} />
       <InstalarApp descartable />
@@ -120,7 +168,7 @@ function DiaActivo({ dia }: { dia: number }) {
           <p className="font-semibold">Ayer quedó sin completar 😬</p>
           <p className="mt-1 text-sm text-zinc-400">
             {hayCastigo ? 'Por eso hoy tienes una serie castigo. ' : ''}Si lo hiciste y no lo marcaste, gasta un comodín
-            (te quedan {d.comodinesRestantes} de {planConfig.comodines}) y se quita el castigo.
+            (te quedan {d.comodinesRestantes} de {dif.comodines}){hayCastigo || coop ? ' y se quita el castigo' : ''}.
           </p>
           <button className="btn-secondary mt-3 w-full" onClick={() => void d.usarComodin().then(() => setVerAyer(true))}>
             Usar comodín para el día {dia - 1}
@@ -159,24 +207,26 @@ function DiaActivo({ dia }: { dia: number }) {
       {todoHecho && !d.cargando && (
         <div className="mt-6 rounded-2xl bg-lime px-5 py-4 text-center text-ink">
           <div className="font-display text-3xl">¡Día {dia} completado! 💪</div>
-          <div className="text-sm font-semibold">Mañana más. Faltan {planConfig.totalDias - dia} días.</div>
+          <div className="text-sm font-semibold">Mañana más. Faltan {total - dia} días.</div>
         </div>
       )}
 
       {!d.cargando && <SeriesExtra dia={dia} />}
 
-      {/* El día del amigo, en directo */}
-      <AmigoCard
-        dia={dia}
-        amigo={a.amigo}
-        hoy={a.hoy}
-        ayer={a.ayer}
-        cargando={a.cargando}
-        castigosAmigo={a.castigosAmigo}
-        error={a.error}
-        onCastigar={a.ponerCastigo}
-        onAnimar={a.animar}
-      />
+      {/* El día del compañero, en directo (solo en cooperativo) */}
+      {coop && (
+        <AmigoCard
+          dia={dia}
+          amigo={a.amigo}
+          hoy={a.hoy}
+          ayer={a.ayer}
+          cargando={a.cargando}
+          castigosAmigo={a.castigosAmigo}
+          error={a.error}
+          onCastigar={a.ponerCastigo}
+          onAnimar={a.animar}
+        />
+      )}
 
       {/* Series de ayer, desbloqueadas con comodín */}
       {d.ayerDesbloqueado && d.ayer.length > 0 && (

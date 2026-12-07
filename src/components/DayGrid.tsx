@@ -25,7 +25,7 @@ interface Props {
   onSeleccionar: (dia: number) => void
 }
 
-/** Cuadrícula de 120 días: una fila por semana, una casilla por día */
+/** Cuadrícula de todos los días del reto: una fila por semana, una casilla por día */
 export function DayGrid({ nombre, estados, diaHoy, seleccionado, onSeleccionar }: Props) {
   return (
     <div>

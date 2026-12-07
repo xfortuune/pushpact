@@ -1,4 +1,4 @@
-import { planConfig } from '../config/planConfig'
+
 import { estadoDia, type EstadoDia } from './estadoDia'
 import type { DailySet } from './types'
 
@@ -14,7 +14,7 @@ export interface Estadisticas {
 }
 
 /** Calcula todo lo de la pantalla Progreso para un usuario */
-export function calcularEstadisticas(sets: DailySet[], diaHoy: number): Estadisticas {
+export function calcularEstadisticas(sets: DailySet[], diaHoy: number, duracion: number): Estadisticas {
   const porDia = new Map<number, DailySet[]>()
   for (const s of sets) {
     const l = porDia.get(s.dia) ?? []
@@ -24,7 +24,7 @@ export function calcularEstadisticas(sets: DailySet[], diaHoy: number): Estadist
 
   const estados: EstadoDia[] = []
   const reps: Estadisticas['reps'] = []
-  for (let dia = 1; dia <= planConfig.totalDias; dia++) {
+  for (let dia = 1; dia <= duracion; dia++) {
     const del = porDia.get(dia) ?? []
     reps.push({
       hechas: del.reduce((a, s) => a + s.reps_hechas, 0),
@@ -43,7 +43,7 @@ export function calcularEstadisticas(sets: DailySet[], diaHoy: number): Estadist
 
   // Racha actual: hacia atrás desde hoy (si hoy aún está pendiente, no la rompe)
   let rachaActual = 0
-  let d = Math.min(diaHoy, planConfig.totalDias)
+  let d = Math.min(diaHoy, duracion)
   if (estados[d - 1] === 'pendiente') d--
   while (d >= 1 && estados[d - 1] === 'completado') {
     rachaActual++

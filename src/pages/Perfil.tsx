@@ -4,12 +4,15 @@ import { sb } from '../lib/supabase'
 import { diaDelReto, fechaFin, formatoLargo } from '../lib/dates'
 import { Pantalla } from '../components/Pantalla'
 import { InstalarApp } from '../components/InstalarApp'
-import { planConfig } from '../config/planConfig'
+import { InvitarAmigo } from '../components/InvitarAmigo'
+import { planConfig, type Dificultad, type Duracion } from '../config/planConfig'
 
 export function Perfil() {
   const { profile, tests, reto, session, recargar, salir } = useAuth()
   const [nombre, setNombre] = useState(profile?.nombre ?? '')
   const [inicio, setInicio] = useState(reto?.fecha_inicio ?? '')
+  const [duracion, setDuracion] = useState<Duracion>(reto?.duracion ?? 60)
+  const [dificultad, setDificultad] = useState<Dificultad>(reto?.dificultad ?? 'moderada')
   const [viaje, setViaje] = useState(reto?.fecha_viaje ?? '')
   const [destino, setDestino] = useState(reto?.destino ?? '')
   const [euros, setEuros] = useState(String(reto?.euros_por_fallo ?? planConfig.hucha.eurosPorFalloDefecto))
@@ -18,6 +21,7 @@ export function Perfil() {
   if (!profile || !reto) return null
   const ultimoMax = [...tests].sort((a, b) => b.dia - a.dia)[0]?.max_reps
   const empezado = diaDelReto(reto.fecha_inicio) >= 1
+  const coop = reto.modo === 'coop'
 
   async function guardarNombre() {
     const { error } = await sb().from('profiles').update({ nombre: nombre.trim() }).eq('id', profile!.id)
@@ -26,15 +30,18 @@ export function Perfil() {
   }
 
   async function guardarReto() {
-    const { error } = await sb()
-      .from('reto')
-      .update({
-        fecha_inicio: inicio,
-        fecha_viaje: viaje || null,
-        destino: destino.trim() || null,
-        euros_por_fallo: Math.max(0, Number(euros.replace(',', '.')) || 0),
-      })
-      .eq('id', 1)
+    const cambios: Record<string, unknown> = {
+      dificultad,
+      fecha_viaje: viaje || null,
+      destino: destino.trim() || null,
+      euros_por_fallo: Math.max(0, Number(euros.replace(',', '.')) || 0),
+    }
+    // El camino (duración y fecha de inicio) solo se puede cambiar antes de empezar
+    if (!empezado) {
+      cambios.fecha_inicio = inicio
+      cambios.duracion = duracion
+    }
+    const { error } = await sb().from('retos').update(cambios).eq('id', reto!.id)
     setMsg(error ? error.message : 'Reto guardado ✅')
     await recargar()
   }
@@ -57,11 +64,46 @@ export function Perfil() {
         </button>
       </Bloque>
 
-      <Bloque titulo="El reto (compartido)">
+      <Bloque titulo={coop ? 'Tu camino (compartido)' : 'Tu camino'}>
+        <p className="text-sm text-zinc-400">
+          {coop ? '🤝 Cooperativo' : '🧍 Solo'} · código <span className="font-mono text-zinc-200">{reto.codigo}</span>
+        </p>
+        {coop && !empezado && <InvitarAmigo codigo={reto.codigo} />}
+
+        <Grupo label="Duración">
+          <Opciones
+            valor={duracion}
+            opciones={planConfig.duraciones.map((d) => ({ valor: d, texto: `${d} días` }))}
+            onCambio={setDuracion}
+            bloqueado={empezado}
+          />
+        </Grupo>
+        <Grupo label="Dificultad">
+          <Opciones
+            valor={dificultad}
+            opciones={(Object.keys(planConfig.dificultades) as Dificultad[]).map((d) => ({
+              valor: d,
+              texto: `${planConfig.dificultades[d].emoji} ${planConfig.dificultades[d].nombre}`,
+            }))}
+            onCambio={setDificultad}
+          />
+        </Grupo>
+        <p className="-mt-1 text-sm text-zinc-500">{planConfig.dificultades[dificultad].descripcion}</p>
+
         <Campo label="Fecha de inicio">
-          <input type="date" className="input" value={inicio} onChange={(e) => setInicio(e.target.value)} />
+          <input
+            type="date"
+            className="input disabled:opacity-50"
+            value={inicio}
+            disabled={empezado}
+            onChange={(e) => setInicio(e.target.value)}
+          />
         </Campo>
-        {inicio && <p className="-mt-1 text-sm text-zinc-500">Termina el {formatoLargo(fechaFin(inicio))}</p>}
+        {inicio && <p className="-mt-1 text-sm text-zinc-500">Termina el {formatoLargo(fechaFin(inicio, duracion))}</p>}
+        {empezado && (
+          <p className="text-sm text-zinc-500">🔒 El reto ya ha empezado: solo puedes cambiar la dificultad.</p>
+        )}
+
         <Campo label="Fecha del viaje">
           <input type="date" className="input" value={viaje} onChange={(e) => setViaje(e.target.value)} />
         </Campo>
@@ -79,11 +121,8 @@ export function Perfil() {
             <span className="absolute right-5 top-1/2 -translate-y-1/2 text-zinc-500">€</span>
           </div>
         </Campo>
-        {empezado && inicio !== reto.fecha_inicio && (
-          <p className="text-sm text-orange">⚠️ El reto ya ha empezado: cambiar la fecha de inicio mueve todos los días.</p>
-        )}
         <button className="btn-secondary" disabled={!inicio} onClick={guardarReto}>
-          Guardar reto
+          Guardar camino
         </button>
       </Bloque>
 
@@ -94,6 +133,36 @@ export function Perfil() {
         Cerrar sesión
       </button>
     </Pantalla>
+  )
+}
+
+function Opciones<T extends string | number>({
+  valor,
+  opciones,
+  onCambio,
+  bloqueado = false,
+}: {
+  valor: T
+  opciones: { valor: T; texto: string }[]
+  onCambio: (v: T) => void
+  bloqueado?: boolean
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {opciones.map((o) => (
+        <button
+          key={o.valor}
+          type="button"
+          disabled={bloqueado && o.valor !== valor}
+          onClick={() => onCambio(o.valor)}
+          className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
+            o.valor === valor ? 'bg-orange text-ink' : 'bg-zinc-800 text-zinc-300'
+          } disabled:opacity-30`}
+        >
+          {o.texto}
+        </button>
+      ))}
+    </div>
   )
 }
 
@@ -121,5 +190,14 @@ function Campo({ label, children }: { label: string; children: ReactNode }) {
       <span className="text-sm text-zinc-400">{label}</span>
       {children}
     </label>
+  )
+}
+
+function Grupo({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm text-zinc-400">{label}</span>
+      {children}
+    </div>
   )
 }

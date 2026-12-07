@@ -1,5 +1,5 @@
 import { TIMEZONE } from '../config/retoConfig'
-import { planConfig } from '../config/planConfig'
+
 
 /** Fecha de hoy en España como 'YYYY-MM-DD' */
 export function hoyISO(): string {
@@ -25,7 +25,7 @@ export function fechaDeDia(fechaInicio: string, dia: number): string {
   return new Date(Date.UTC(y, m - 1, d + dia - 1)).toISOString().slice(0, 10)
 }
 
-export const fechaFin = (fechaInicio: string) => fechaDeDia(fechaInicio, planConfig.totalDias)
+export const fechaFin = (fechaInicio: string, duracion: number) => fechaDeDia(fechaInicio, duracion)
 
 export function formatoLargo(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number)

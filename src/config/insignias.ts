@@ -44,18 +44,21 @@ export const insignias: Insignia[] = [
       tests.some((t, i) => t.dia > 0 && i > 0 && t.max_reps > Math.max(...tests.slice(0, i).map((x) => x.max_reps))),
   },
   {
-    codigo: 'dia_60',
+    codigo: 'mitad',
     emoji: '⛰️',
     nombre: 'Mitad del camino',
-    descripcion: 'Completar el día 60',
-    conseguida: ({ stats }) => stats.estados[59] === 'completado',
+    descripcion: 'Completar el día de la mitad del reto',
+    conseguida: ({ stats }) => {
+      const mitad = Math.floor(stats.estados.length / 2)
+      return mitad > 0 && stats.estados[mitad - 1] === 'completado'
+    },
   },
   {
-    codigo: 'dia_120',
+    codigo: 'final',
     emoji: '🏆',
     nombre: 'Reto completado',
-    descripcion: 'Completar el día 120',
-    conseguida: ({ stats }) => stats.estados[119] === 'completado',
+    descripcion: 'Completar el último día del reto',
+    conseguida: ({ stats }) => stats.estados.at(-1) === 'completado',
   },
 ]
 

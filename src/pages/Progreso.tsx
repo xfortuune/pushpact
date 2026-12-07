@@ -4,7 +4,7 @@ import { useProgreso } from '../hooks/useProgreso'
 import { calcularEstadisticas, type Estadisticas } from '../lib/stats'
 import { diaDelReto, diffDias, fechaDeDia, formatoLargo, hoyISO } from '../lib/dates'
 import { sb } from '../lib/supabase'
-import { planConfig } from '../config/planConfig'
+
 import { Pantalla } from '../components/Pantalla'
 import { DayGrid, LeyendaGrid, TEXTO_ESTADO } from '../components/DayGrid'
 import { LineChart, type Serie } from '../components/LineChart'
@@ -37,9 +37,16 @@ export function Progreso() {
   const stats = useMemo(
     () =>
       new Map<string, Estadisticas>(
-        personas.map((p) => [p.id, calcularEstadisticas(series.filter((s) => s.user_id === p.id), diaHoy)]),
+        personas.map((p) => [
+          p.id,
+          calcularEstadisticas(
+            series.filter((s) => s.user_id === p.id),
+            diaHoy,
+            reto?.duracion ?? 0,
+          ),
+        ]),
       ),
-    [personas, series, diaHoy],
+    [personas, series, diaHoy, reto?.duracion],
   )
 
   if (!reto) return null
@@ -74,7 +81,7 @@ export function Progreso() {
       <h1 className="font-display text-4xl">Progreso</h1>
       {error && <p className="mt-3 rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</p>}
 
-      <CuentaAtras diaHoy={diaHoy} fechaViaje={reto.fecha_viaje} destino={reto.destino} />
+      <CuentaAtras diaHoy={diaHoy} duracion={reto.duracion} fechaViaje={reto.fecha_viaje} destino={reto.destino} />
 
       <Seccion titulo="Hucha del viaje">
         <Hucha
@@ -89,7 +96,7 @@ export function Progreso() {
       </Seccion>
 
       {/* Cuadrículas */}
-      <Seccion titulo="Los 120 días">
+      <Seccion titulo={`Los ${reto.duracion} días`}>
         <div className="grid grid-cols-2 gap-4">
           {personas.map((p) => (
             <DayGrid
@@ -131,7 +138,7 @@ export function Progreso() {
       </Seccion>
 
       {/* Comparativa */}
-      <Seccion titulo="Cara a cara">
+      <Seccion titulo={personas.length > 1 ? 'Cara a cara' : 'Tus números'}>
         <div className="card overflow-hidden p-0">
           <table className="w-full text-sm">
             <thead>
@@ -152,7 +159,7 @@ export function Progreso() {
               <Fila etiqueta="🏆 Racha máxima" valores={personas.map((p) => `${stats.get(p.id)!.rachaMax} d`)} />
               <Fila
                 etiqueta="✅ Días completados"
-                valores={personas.map((p) => `${stats.get(p.id)!.diasCompletados}/${planConfig.totalDias}`)}
+                valores={personas.map((p) => `${stats.get(p.id)!.diasCompletados}/${reto.duracion}`)}
               />
               <Fila
                 etiqueta="💪 Flexiones totales"
@@ -226,8 +233,18 @@ export function Progreso() {
   )
 }
 
-function CuentaAtras({ diaHoy, fechaViaje, destino }: { diaHoy: number; fechaViaje: string | null; destino: string | null }) {
-  const diasReto = Math.max(0, planConfig.totalDias - Math.max(diaHoy, 0))
+function CuentaAtras({
+  diaHoy,
+  duracion,
+  fechaViaje,
+  destino,
+}: {
+  diaHoy: number
+  duracion: number
+  fechaViaje: string | null
+  destino: string | null
+}) {
+  const diasReto = Math.max(0, duracion - Math.max(diaHoy, 0))
   if (!fechaViaje) {
     return (
       <div className="card mt-5 text-center text-sm text-zinc-400">

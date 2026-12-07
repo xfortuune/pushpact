@@ -140,6 +140,8 @@ export function Perfil() {
 
       {msg && <p className="mt-4 text-center text-sm text-zinc-400">{msg}</p>}
 
+      <SalirDelReto coop={coop} jugadores={reto.jugadores} ultimoMax={ultimoMax} onSalido={recargar} />
+
       <p className="mt-8 text-center text-xs text-zinc-600">{session?.user.email}</p>
       <button className="btn-ghost mt-2 w-full" onClick={() => void salir()}>
         Cerrar sesión
@@ -211,5 +213,79 @@ function Grupo({ label, children }: { label: string; children: ReactNode }) {
       <span className="text-sm text-zinc-400">{label}</span>
       {children}
     </div>
+  )
+}
+
+/** Dejar el reto actual para crear otro o unirse a uno con código (con confirmación) */
+function SalirDelReto({
+  coop,
+  jugadores,
+  ultimoMax,
+  onSalido,
+}: {
+  coop: boolean
+  jugadores: number
+  ultimoMax: number | undefined
+  onSalido: () => Promise<void>
+}) {
+  const [abierto, setAbierto] = useState(false)
+  const [saliendo, setSaliendo] = useState(false)
+  const [error, setError] = useState('')
+
+  async function salir() {
+    setSaliendo(true)
+    setError('')
+    const { error } = await sb().rpc('salir_del_reto')
+    if (error) {
+      setError(error.message)
+      setSaliendo(false)
+      return
+    }
+    await onSalido() // sin reto → se abre la configuración del camino
+  }
+
+  if (!abierto) {
+    return (
+      <Bloque titulo="Cambiar de reto">
+        <p className="text-sm text-zinc-500">
+          ¿Quieres hacerlo con más gente o empezar otro camino? Sal de este reto y crea uno nuevo o únete con un código.
+        </p>
+        <button
+          className="w-full rounded-2xl border border-red-500/40 px-4 py-3 font-semibold text-red-300 active:scale-[0.98]"
+          onClick={() => setAbierto(true)}
+        >
+          🚪 Salir de este reto
+        </button>
+      </Bloque>
+    )
+  }
+
+  return (
+    <Bloque titulo="Cambiar de reto">
+      <div className="rounded-2xl border-2 border-red-500/60 bg-red-500/10 p-4 text-sm">
+        <p className="font-semibold text-red-200">¿Seguro? Esto no se puede deshacer.</p>
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-zinc-300">
+          <li>Se borran tus series, rachas, comodines, castigos, series extra e insignias de este reto.</li>
+          <li>
+            Tu último máximo{ultimoMax ? ` (${ultimoMax})` : ''} se guarda como test inicial del siguiente reto.
+          </li>
+          <li>Tu peso y tus fotos antes/después se quedan.</li>
+          {coop && jugadores > 1 && <li>Tus compañeros siguen con el reto sin ti.</li>}
+        </ul>
+        <div className="mt-4 flex gap-2">
+          <button className="btn-ghost flex-1" disabled={saliendo} onClick={() => setAbierto(false)}>
+            Cancelar
+          </button>
+          <button
+            className="flex-1 rounded-2xl bg-red-500 px-4 py-3 font-bold text-ink disabled:opacity-50"
+            disabled={saliendo}
+            onClick={() => void salir()}
+          >
+            {saliendo ? 'Saliendo…' : 'Sí, salir'}
+          </button>
+        </div>
+        {error && <p className="mt-2 text-red-400">{error}</p>}
+      </div>
+    </Bloque>
   )
 }

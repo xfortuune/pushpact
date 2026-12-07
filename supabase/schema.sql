@@ -262,6 +262,41 @@ begin
   return r;
 end $$;
 
+-- Salir del reto: borra lo que es de ESE reto (series, comodines, castigos, ánimos,
+-- extras, insignias, feed y tests), guarda tu último máximo como test inicial del
+-- siguiente y te deja sin reto para crear o unirte a otro. El peso y las fotos se quedan.
+-- Si eras el último del reto, el reto se borra.
+create or replace function public.salir_del_reto()
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  yo uuid := auth.uid();
+  r uuid;
+  ultimo int;
+begin
+  if yo is null then raise exception 'Inicia sesión primero'; end if;
+  select reto_id into r from profiles where id = yo;
+  if r is null then raise exception 'No estás en ningún reto'; end if;
+
+  select max_reps into ultimo from tests where user_id = yo order by dia desc limit 1;
+
+  update profiles set reto_id = null where id = yo;
+  delete from daily_sets where user_id = yo;
+  delete from comodines  where user_id = yo;
+  delete from castigos   where user_id = yo or elegido_por = yo;
+  delete from cheers     where from_user = yo or to_user = yo;
+  delete from extras     where user_id = yo;
+  delete from insignias  where user_id = yo;
+  delete from tests      where user_id = yo;
+  if ultimo is not null then
+    insert into tests (user_id, dia, max_reps) values (yo, 0, ultimo);
+  end if;
+  delete from actividad  where user_id = yo; -- al final: el test de arriba también genera feed
+
+  if not exists (select 1 from profiles where reto_id = r) then
+    delete from retos where id = r;
+  end if;
+end $$;
+
 -- El camino (duración, fecha de inicio) solo se cambia antes de empezar; la dificultad, siempre.
 create or replace function public.proteger_camino()
 returns trigger language plpgsql as $$
@@ -425,9 +460,11 @@ grant update (id, nombre, avatar_url, peso_inicial, estilo) on public.profiles t
 revoke execute on function public.crear_reto(text, int, text, date, int) from anon, public;
 revoke execute on function public.unirse_a_reto(text) from anon, public;
 revoke execute on function public.ver_reto_por_codigo(text) from anon, public;
+revoke execute on function public.salir_del_reto() from anon, public;
 grant execute on function public.crear_reto(text, int, text, date, int) to authenticated;
 grant execute on function public.unirse_a_reto(text) to authenticated;
 grant execute on function public.ver_reto_por_codigo(text) to authenticated;
+grant execute on function public.salir_del_reto() to authenticated;
 
 -- =====================================================================
 -- Row Level Security: cada uno ve lo de su reto y escribe solo lo suyo

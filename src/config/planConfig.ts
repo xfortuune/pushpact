@@ -41,7 +41,7 @@ export const planConfig = {
       intensidadInicio: 0.45,
       intensidadFin: 0.62,
       series: [1, 1, 0.9, 0.8],
-      pocasSeries: { intensidadInicio: 0.62, intensidadFin: 0.82, series: [1, 1, 0.9] },
+      pocasSeries: { intensidadInicio: 0.72, intensidadFin: 0.9, series: [1, 1, 0.9] },
       suave: { series: 3, porcentaje: 0.4 },
       comodines: 5,
       serieCastigo: false,
@@ -53,7 +53,7 @@ export const planConfig = {
       intensidadInicio: 0.55,
       intensidadFin: 0.75,
       series: [1, 1, 0.9, 0.9, 0.8],
-      pocasSeries: { intensidadInicio: 0.72, intensidadFin: 0.92, series: [1, 1, 0.9] },
+      pocasSeries: { intensidadInicio: 0.85, intensidadFin: 1, series: [1, 1, 0.9] },
       suave: { series: 3, porcentaje: 0.45 },
       comodines: 3,
       serieCastigo: true,
@@ -65,7 +65,7 @@ export const planConfig = {
       intensidadInicio: 0.62,
       intensidadFin: 0.82,
       series: [1, 1, 1, 0.9, 0.9, 0.8],
-      pocasSeries: { intensidadInicio: 0.8, intensidadFin: 1, series: [1, 1, 0.9] },
+      pocasSeries: { intensidadInicio: 0.9, intensidadFin: 1.05, series: [1, 1, 0.9] },
       suave: { series: 4, porcentaje: 0.5 },
       comodines: 1,
       serieCastigo: true,
@@ -75,7 +75,7 @@ export const planConfig = {
   /** Estilos de entrenamiento (cada persona elige el suyo y lo puede cambiar cuando quiera) */
   estilos: {
     series: { nombre: 'Muchas series', emoji: '🔁', descripcion: 'Más series con menos flexiones cada una (4-6 series).' },
-    reps: { nombre: 'Pocas series', emoji: '💪', descripcion: '3 series con más flexiones cada una, más cerca de tu máximo.' },
+    reps: { nombre: 'Pocas series', emoji: '💪', descripcion: '3 series duras, casi a tu máximo desde el primer día.' },
   } satisfies Record<Estilo, { nombre: string; emoji: string; descripcion: string }>,
 
   /** Cada cuántos días hay re-test (15 → días 15, 30, 45 …) */

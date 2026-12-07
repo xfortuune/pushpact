@@ -1,4 +1,4 @@
-import type { Dificultad, Duracion, Modo } from '../config/planConfig'
+import type { Dificultad, Duracion, Estilo, Modo } from '../config/planConfig'
 
 export interface Reto {
   id: string
@@ -35,6 +35,7 @@ export interface Profile {
   avatar_url: string | null
   peso_inicial: number | null
   reto_id: string | null
+  estilo: Estilo
   created_at: string
 }
 

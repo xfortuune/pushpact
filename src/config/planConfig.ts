@@ -6,6 +6,8 @@
 export type Modo = 'solo' | 'coop'
 export type Duracion = 30 | 60 | 90 | 120
 export type Dificultad = 'facil' | 'moderada' | 'dificil'
+/** Forma de repartir las flexiones: muchas series cortas o pocas series largas */
+export type Estilo = 'series' | 'reps'
 
 export interface ConfigDificultad {
   nombre: string
@@ -16,6 +18,8 @@ export interface ConfigDificultad {
   intensidadFin: number
   /** Multiplicador de cada serie sobre la intensidad del día (una entrada = una serie) */
   series: number[]
+  /** Estilo «pocas series, más reps»: 3 series más cerca de tu máximo */
+  pocasSeries: { intensidadInicio: number; intensidadFin: number; series: number[] }
   /** Día suave: número de series y % del máximo */
   suave: { series: number; porcentaje: number }
   /** Comodines para marcar el día de ayer en todo el reto (el SQL usa los mismos: 5/3/1) */
@@ -33,10 +37,11 @@ export const planConfig = {
     facil: {
       nombre: 'Fácil',
       emoji: '🌱',
-      descripcion: 'Menos reps y 4 series. 5 comodines y sin serie castigo si fallas.',
+      descripcion: 'Menos volumen para ir cogiendo el hábito. 5 comodines y sin serie castigo si fallas.',
       intensidadInicio: 0.45,
       intensidadFin: 0.62,
       series: [1, 1, 0.9, 0.8],
+      pocasSeries: { intensidadInicio: 0.62, intensidadFin: 0.82, series: [1, 1, 0.9] },
       suave: { series: 3, porcentaje: 0.4 },
       comodines: 5,
       serieCastigo: false,
@@ -44,10 +49,11 @@ export const planConfig = {
     moderada: {
       nombre: 'Moderada',
       emoji: '🔥',
-      descripcion: '5 series que suben poco a poco. 3 comodines y serie castigo si fallas.',
+      descripcion: 'Volumen que sube poco a poco. 3 comodines y serie castigo si fallas.',
       intensidadInicio: 0.55,
       intensidadFin: 0.75,
       series: [1, 1, 0.9, 0.9, 0.8],
+      pocasSeries: { intensidadInicio: 0.72, intensidadFin: 0.92, series: [1, 1, 0.9] },
       suave: { series: 3, porcentaje: 0.45 },
       comodines: 3,
       serieCastigo: true,
@@ -55,15 +61,22 @@ export const planConfig = {
     dificil: {
       nombre: 'Difícil',
       emoji: '💀',
-      descripcion: '6 series cerca de tu máximo. 1 solo comodín y serie castigo si fallas.',
+      descripcion: 'Mucho volumen, cerca de tu máximo. 1 solo comodín y serie castigo si fallas.',
       intensidadInicio: 0.62,
       intensidadFin: 0.82,
       series: [1, 1, 1, 0.9, 0.9, 0.8],
+      pocasSeries: { intensidadInicio: 0.8, intensidadFin: 1, series: [1, 1, 0.9] },
       suave: { series: 4, porcentaje: 0.5 },
       comodines: 1,
       serieCastigo: true,
     },
   } satisfies Record<Dificultad, ConfigDificultad>,
+
+  /** Estilos de entrenamiento (cada persona elige el suyo y lo puede cambiar cuando quiera) */
+  estilos: {
+    series: { nombre: 'Muchas series', emoji: '🔁', descripcion: 'Más series con menos flexiones cada una (4-6 series).' },
+    reps: { nombre: 'Pocas series', emoji: '💪', descripcion: '3 series con más flexiones cada una, más cerca de tu máximo.' },
+  } satisfies Record<Estilo, { nombre: string; emoji: string; descripcion: string }>,
 
   /** Cada cuántos días hay re-test (15 → días 15, 30, 45 …) */
   cadaCuantosRetest: 15,

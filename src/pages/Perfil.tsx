@@ -5,7 +5,8 @@ import { diaDelReto, fechaFin, formatoLargo } from '../lib/dates'
 import { Pantalla } from '../components/Pantalla'
 import { InstalarApp } from '../components/InstalarApp'
 import { InvitarAmigo } from '../components/InvitarAmigo'
-import { planConfig, type Dificultad, type Duracion } from '../config/planConfig'
+import { EstiloSelector } from '../components/EstiloSelector'
+import { planConfig, type Dificultad, type Duracion, type Estilo } from '../config/planConfig'
 
 export function Perfil() {
   const { profile, tests, reto, session, recargar, salir } = useAuth()
@@ -26,6 +27,12 @@ export function Perfil() {
   async function guardarNombre() {
     const { error } = await sb().from('profiles').update({ nombre: nombre.trim() }).eq('id', profile!.id)
     setMsg(error ? error.message : 'Nombre guardado ✅')
+    await recargar()
+  }
+
+  async function guardarEstilo(e: Estilo) {
+    const { error } = await sb().from('profiles').update({ estilo: e }).eq('id', profile!.id)
+    setMsg(error ? error.message : 'Estilo guardado ✅ Se aplica a los días que aún no has empezado.')
     await recargar()
   }
 
@@ -62,6 +69,11 @@ export function Perfil() {
         <button className="btn-secondary" disabled={!nombre.trim() || nombre === profile.nombre} onClick={guardarNombre}>
           Guardar nombre
         </button>
+      </Bloque>
+
+      <Bloque titulo="Cómo entrenas">
+        <EstiloSelector valor={profile.estilo ?? 'series'} max={ultimoMax} dificultad={reto.dificultad} onCambio={guardarEstilo} />
+        {coop && <p className="text-sm text-zinc-500">Es solo tuyo: tu compañero puede elegir otro.</p>}
       </Bloque>
 
       <Bloque titulo={coop ? 'Tu camino (compartido)' : 'Tu camino'}>

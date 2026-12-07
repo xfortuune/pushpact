@@ -53,6 +53,8 @@ create table if not exists public.profiles (
 );
 alter table public.profiles add column if not exists reto_id uuid references public.retos (id) on delete set null;
 create index if not exists profiles_reto_idx on public.profiles (reto_id);
+-- Estilo de entrenamiento de cada persona: muchas series cortas o 3 series largas
+alter table public.profiles add column if not exists estilo text not null default 'series' check (estilo in ('series', 'reps'));
 
 -- ---------- Tests (día 0 = test inicial; 15, 30 … = re-tests) ----------
 create table if not exists public.tests (
@@ -404,8 +406,8 @@ grant update (fecha_inicio, fecha_viaje, destino, euros_por_fallo, duracion, dif
   on public.retos to authenticated;
 
 revoke insert, update on public.profiles from anon, authenticated;
-grant insert (id, nombre, avatar_url, peso_inicial) on public.profiles to authenticated;
-grant update (id, nombre, avatar_url, peso_inicial) on public.profiles to authenticated;
+grant insert (id, nombre, avatar_url, peso_inicial, estilo) on public.profiles to authenticated;
+grant update (id, nombre, avatar_url, peso_inicial, estilo) on public.profiles to authenticated;
 
 revoke execute on function public.crear_reto(text, int, text, date) from anon, public;
 revoke execute on function public.unirse_a_reto(text) from anon, public;

@@ -9,8 +9,15 @@ import type { DailySet } from '../lib/types'
 type Fila = Omit<DailySet, 'updated_at'>
 
 /** Filas objetivo de un día según el plan (+ serie castigo si toca) */
-function filasDelPlan(uid: string, dia: number, maxBase: number, conCastigo: boolean, dificultad: string): Fila[] {
-  const plan = planDelDia(dia, maxBase, dificultad)
+function filasDelPlan(
+  uid: string,
+  dia: number,
+  maxBase: number,
+  conCastigo: boolean,
+  dificultad: string,
+  estilo: string,
+): Fila[] {
+  const plan = planDelDia(dia, maxBase, dificultad, estilo)
   const filas: Fila[] = plan.series.map((reps, i) => ({
     user_id: uid,
     dia,
@@ -43,12 +50,15 @@ const ordenar = (s: DailySet[]) => [...s].sort((a, b) => a.numero_serie - b.nume
  * - Guarda cada cambio al instante (con actualización optimista).
  */
 export function useDia(dia: number) {
-  const { session, tests, reto } = useAuth()
+  const { session, tests, reto, profile } = useAuth()
   const dif = configDificultad(reto?.dificultad)
   const difRef = useRef(dif)
   difRef.current = dif
   const difNombre = useRef<string>('moderada')
   difNombre.current = reto?.dificultad ?? 'moderada'
+  const estilo = profile?.estilo ?? 'series'
+  const estiloRef = useRef(estilo)
+  estiloRef.current = estilo
   const uid = session!.user.id
   const [hoy, setHoy] = useState<DailySet[]>([])
   const [ayer, setAyer] = useState<DailySet[]>([])
@@ -70,9 +80,27 @@ export function useDia(dia: number) {
     const ayerOk = dia === 1 || diaCompleto(filasAyer)
 
     const maxBase = maxParaDia(dia, testsRef.current)
+    // Si cambiaste de estilo y aún no has empezado hoy, se rehace el día con el estilo nuevo
+    if (filasHoy.length > 0 && maxBase != null && !filasHoy.some((s) => s.completada || s.reps_hechas > 0)) {
+      const esperado = planDelDia(dia, maxBase, difNombre.current, estilo).series
+      const actual = ordenar(filasHoy.filter((s) => !s.es_castigo)).map((s) => s.reps_objetivo)
+      if (esperado.join() !== actual.join()) {
+        const del = await sb().from('daily_sets').delete().eq('user_id', uid).eq('dia', dia)
+        if (del.error) return setError(del.error.message)
+        filasHoy = []
+      }
+    }
+
     if (filasHoy.length === 0 && maxBase != null) {
       // Primera vez que se abre hoy: crear las series del plan
-      const nuevas = filasDelPlan(uid, dia, maxBase, !ayerOk && difRef.current.serieCastigo, difNombre.current)
+      const nuevas = filasDelPlan(
+        uid,
+        dia,
+        maxBase,
+        !ayerOk && difRef.current.serieCastigo,
+        difNombre.current,
+        estilo,
+      )
       const ins = await sb()
         .from('daily_sets')
         .upsert(nuevas, { onConflict: 'user_id,dia,numero_serie', ignoreDuplicates: true })
@@ -90,7 +118,7 @@ export function useDia(dia: number) {
     setAyer(ordenar(filasAyer))
     setComodines(((com.data as { dia: number }[]) ?? []).map((c) => c.dia))
     setCargando(false)
-  }, [uid, dia])
+  }, [uid, dia, estilo])
 
   useEffect(() => {
     void cargar()
@@ -149,7 +177,7 @@ export function useDia(dia: number) {
       // Ayer ni se abrió la app: crear sus series (sin castigo)
       const ins = await sb()
         .from('daily_sets')
-        .upsert(filasDelPlan(uid, dia - 1, maxAyer, false, difNombre.current), {
+        .upsert(filasDelPlan(uid, dia - 1, maxAyer, false, difNombre.current, estiloRef.current), {
           onConflict: 'user_id,dia,numero_serie',
           ignoreDuplicates: true,
         })

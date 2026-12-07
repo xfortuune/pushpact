@@ -1,4 +1,4 @@
-import { planConfig as cfg, configDificultad, type ConfigDificultad } from '../config/planConfig'
+import { planConfig as cfg, configDificultad, type ConfigDificultad, type Estilo } from '../config/planConfig'
 
 export type TipoDia = 'normal' | 'suave' | 'test'
 
@@ -31,8 +31,13 @@ export function maxParaDia(dia: number, tests: TestRegistro[]): number | null {
   return previos[0]?.max_reps ?? null
 }
 
-/** Calcula el plan de un día a partir de un máximo y la dificultad del reto */
-export function planDelDia(dia: number, maxBase: number, dificultad: string | ConfigDificultad): DiaPlan {
+/** Calcula el plan de un día a partir de un máximo, la dificultad del reto y tu estilo */
+export function planDelDia(
+  dia: number,
+  maxBase: number,
+  dificultad: string | ConfigDificultad,
+  estilo: Estilo | string = 'series',
+): DiaPlan {
   const dif = typeof dificultad === 'string' ? configDificultad(dificultad) : dificultad
   let tipo: TipoDia = 'normal'
   let series: number[]
@@ -50,8 +55,9 @@ export function planDelDia(dia: number, maxBase: number, dificultad: string | Co
     const pos = ((dia - 1) % cfg.cadaCuantosRetest) + 1
     const pasos = cfg.cadaCuantosRetest - 2 // 13 con bloques de 15
     const t = pasos > 0 ? (pos - 1) / pasos : 0
-    const intensidad = dif.intensidadInicio + (dif.intensidadFin - dif.intensidadInicio) * Math.min(1, t)
-    series = dif.series.map((m) => reps(maxBase * intensidad * m))
+    const c = estilo === 'reps' ? dif.pocasSeries : dif
+    const intensidad = c.intensidadInicio + (c.intensidadFin - c.intensidadInicio) * Math.min(1, t)
+    series = c.series.map((m) => reps(maxBase * intensidad * m))
   }
 
   return { dia, tipo, maxBase, series, total: series.reduce((a, b) => a + b, 0) }
@@ -64,6 +70,6 @@ export const repsCastigo = (maxBase: number) => reps(maxBase * cfg.castigo.porce
  * Calendario completo del reto con un máximo fijo (para previsualizar).
  * Es una estimación: tras cada re-test el plan se ajusta a tu nuevo máximo.
  */
-export function planCompleto(maxInicial: number, duracion: number, dificultad: string): DiaPlan[] {
-  return Array.from({ length: duracion }, (_, i) => planDelDia(i + 1, maxInicial, dificultad))
+export function planCompleto(maxInicial: number, duracion: number, dificultad: string, estilo: string = 'series'): DiaPlan[] {
+  return Array.from({ length: duracion }, (_, i) => planDelDia(i + 1, maxInicial, dificultad, estilo))
 }

@@ -2,10 +2,11 @@ import { useState, type ReactNode } from 'react'
 import { sb } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { fechaDeDia, fechaFin, formatoLargo, hoyISO } from '../lib/dates'
-import { configDificultad, planConfig, type Dificultad, type Duracion, type Modo } from '../config/planConfig'
+import { configDificultad, planConfig, type Dificultad, type Duracion, type Estilo, type Modo } from '../config/planConfig'
 import { Logo } from '../components/Logo'
 import { Stepper } from '../components/Stepper'
 import { PlanCalendario } from '../components/PlanCalendario'
+import { EstiloSelector } from '../components/EstiloSelector'
 
 type Paso = 'nombre' | 'modo' | 'coop' | 'codigo' | 'duracion' | 'dificultad' | 'inicio' | 'test' | 'peso' | 'resumen'
 
@@ -53,6 +54,7 @@ export function Onboarding() {
   const [ajeno, setAjeno] = useState<RetoAjeno | null>(null)
   const [duracion, setDuracion] = useState<Duracion>(60)
   const [dificultad, setDificultad] = useState<Dificultad>('moderada')
+  const [estilo, setEstilo] = useState<Estilo>(profile?.estilo ?? 'series')
   const [inicio, setInicio] = useState(hoyISO())
   const [max, setMax] = useState(tests.find((t) => t.dia === 0)?.max_reps ?? 15)
   const [peso, setPeso] = useState('')
@@ -100,7 +102,7 @@ export function Onboarding() {
       const p = await sb()
         .from('profiles')
         .upsert(
-          { id: uid, nombre: nombre.trim(), ...(pesoNum || !profile ? { peso_inicial: pesoNum } : {}) },
+          { id: uid, nombre: nombre.trim(), estilo, ...(pesoNum || !profile ? { peso_inicial: pesoNum } : {}) },
           { onConflict: 'id' },
         )
       if (p.error) throw p.error
@@ -359,10 +361,12 @@ export function Onboarding() {
           <div className="card">
             <ResumenCamino camino={camino} />
           </div>
+          <EstiloSelector valor={estilo} onCambio={setEstilo} max={max} dificultad={camino.dificultad} />
           <PlanCalendario
             max={max}
             duracion={camino.duracion}
             dificultad={camino.dificultad}
+            estilo={estilo}
             fechaInicio={camino.fecha_inicio}
           />
           <p className="text-sm text-zinc-500">

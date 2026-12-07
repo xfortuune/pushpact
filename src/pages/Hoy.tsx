@@ -11,6 +11,7 @@ import { configDificultad } from '../config/planConfig'
 import { sb } from '../lib/supabase'
 import { InvitarAmigo } from '../components/InvitarAmigo'
 import { PlanCalendario } from '../components/PlanCalendario'
+import { EstiloSelector } from '../components/EstiloSelector'
 import { Pantalla } from '../components/Pantalla'
 import { SerieRow } from '../components/SerieRow'
 import { EditarReps } from '../components/EditarReps'
@@ -43,7 +44,7 @@ export function Hoy() {
 
 /** Antes del día 1: cuenta atrás, invitación (cooperativo) y el calendario que viene */
 function AntesDeEmpezar({ dia }: { dia: number }) {
-  const { reto, tests, session } = useAuth()
+  const { reto, tests, session, profile, recargar } = useAuth()
   const [companero, setCompanero] = useState<string | null | undefined>(undefined)
   const uid = session!.user.id
 
@@ -66,6 +67,7 @@ function AntesDeEmpezar({ dia }: { dia: number }) {
   if (!reto) return null
   const faltan = 1 - dia
   const max = [...tests].sort((a, b) => b.dia - a.dia)[0]?.max_reps ?? 15
+  const estilo = profile?.estilo ?? 'series'
 
   return (
     <Pantalla>
@@ -85,8 +87,25 @@ function AntesDeEmpezar({ dia }: { dia: number }) {
           <InvitarAmigo codigo={reto.codigo} className="mt-5" />
         ))}
 
+      <h2 className="mb-3 mt-8 text-sm font-semibold uppercase tracking-widest text-zinc-500">Cómo quieres entrenar</h2>
+      <EstiloSelector
+        valor={estilo}
+        max={max}
+        dificultad={reto.dificultad}
+        onCambio={async (e) => {
+          await sb().from('profiles').update({ estilo: e }).eq('id', uid)
+          await recargar()
+        }}
+      />
+
       <h2 className="mb-3 mt-8 text-sm font-semibold uppercase tracking-widest text-zinc-500">Tu calendario</h2>
-      <PlanCalendario max={max} duracion={reto.duracion} dificultad={reto.dificultad} fechaInicio={reto.fecha_inicio} />
+      <PlanCalendario
+        max={max}
+        duracion={reto.duracion}
+        dificultad={reto.dificultad}
+        estilo={estilo}
+        fechaInicio={reto.fecha_inicio}
+      />
     </Pantalla>
   )
 }

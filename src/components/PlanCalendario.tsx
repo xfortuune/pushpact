@@ -21,15 +21,18 @@ export function PlanCalendario({
   max,
   duracion,
   dificultad,
+  estilo = 'series',
   fechaInicio,
 }: {
   max: number
   duracion: number
   dificultad: string
+  estilo?: string
   fechaInicio?: string
 }) {
-  const plan = planCompleto(max, duracion, dificultad)
-  const [sel, setSel] = useState<DiaPlan | null>(plan[0] ?? null)
+  const plan = planCompleto(max, duracion, dificultad, estilo)
+  const [diaSel, setDiaSel] = useState<number | null>(1)
+  const sel: DiaPlan | null = plan.find((d) => d.dia === diaSel) ?? null
   const total = plan.reduce((a, d) => a + d.total, 0)
 
   return (
@@ -45,7 +48,7 @@ export function PlanCalendario({
           <button
             key={d.dia}
             type="button"
-            onClick={() => setSel(d)}
+            onClick={() => setDiaSel(d.dia)}
             aria-label={`Día ${d.dia}: ${d.total} flexiones`}
             className={`flex aspect-square flex-col items-center justify-center rounded-md leading-none transition ${ESTILO[d.tipo]} ${
               sel?.dia === d.dia ? 'ring-2 ring-white' : ''

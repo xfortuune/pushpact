@@ -17,6 +17,7 @@ interface RetoAjeno {
   fecha_inicio: string
   creador: string
   miembros: number
+  jugadores: number
 }
 
 const DESC_DURACION: Record<Duracion, string> = {
@@ -54,6 +55,7 @@ export function Onboarding() {
   const [ajeno, setAjeno] = useState<RetoAjeno | null>(null)
   const [duracion, setDuracion] = useState<Duracion>(60)
   const [dificultad, setDificultad] = useState<Dificultad>('moderada')
+  const [jugadores, setJugadores] = useState(2)
   const [estilo, setEstilo] = useState<Estilo>(profile?.estilo ?? 'series')
   const [inicio, setInicio] = useState(hoyISO())
   const [max, setMax] = useState(tests.find((t) => t.dia === 0)?.max_reps ?? 15)
@@ -78,7 +80,7 @@ export function Onboarding() {
   const despuesDelCamino = () => ir(testHecho ? 'resumen' : 'test')
 
   // Camino efectivo (el propio o el del reto al que me uno)
-  const camino = reto ?? (unirse && ajeno ? ajeno : { modo, duracion, dificultad, fecha_inicio: inicio })
+  const camino = reto ?? (unirse && ajeno ? ajeno : { modo, duracion, dificultad, fecha_inicio: inicio, jugadores: modo === 'coop' ? jugadores : 1 })
 
   async function buscarCodigo() {
     setCargando(true)
@@ -89,7 +91,7 @@ export function Onboarding() {
     if (error) return setError(error.message)
     if (!r) return setError('No hay ningún reto con ese código. Revísalo.')
     if (r.modo !== 'coop') return setError('Ese reto es individual.')
-    if (r.miembros >= 2) return setError('Ese reto ya tiene dos personas.')
+    if (r.miembros >= r.jugadores) return setError('Ese reto ya está completo.')
     if (r.fecha_inicio < hoyISO()) return setError('Ese reto ya ha empezado: pídele que cree uno nuevo.')
     setAjeno(r)
   }
@@ -116,6 +118,7 @@ export function Onboarding() {
             p_duracion: duracion,
             p_dificultad: dificultad,
             p_fecha_inicio: inicio,
+            p_jugadores: modo === 'coop' ? jugadores : 1,
           })
       if (r.error) throw r.error
 
@@ -178,7 +181,7 @@ export function Onboarding() {
           <Opcion
             emoji="🤝"
             titulo="Cooperativo"
-            texto="Con un amigo: veis el progreso del otro en directo, os animáis y os ponéis castigos."
+            texto="De 2 a 4 amigos: veis el progreso de todos en directo, os animáis y os ponéis castigos."
             activa={modo === 'coop'}
             onClick={() => setModo('coop')}
           />
@@ -192,18 +195,38 @@ export function Onboarding() {
       )}
 
       {paso === 'coop' && (
-        <Seccion titulo="Reto cooperativo" sub="Uno crea el reto y el otro se une con un código.">
+        <Seccion titulo="Reto cooperativo" sub="Uno crea el reto y los demás se unen con un código.">
           <Opcion
             emoji="✨"
             titulo="Crear un reto nuevo"
-            texto="Eliges duración y dificultad, y te damos un código para tu amigo."
+            texto="Eliges cuántos sois, la duración y la dificultad, y te damos un código para tus amigos."
             activa={!unirse}
             onClick={() => setUnirse(false)}
           />
+          {!unirse && (
+            <div className="card">
+              <p className="mb-2 text-sm text-zinc-400">¿Cuántos sois contándote a ti?</p>
+              <div className="grid grid-cols-3 gap-2">
+                {[2, 3, 4].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-pressed={jugadores === n}
+                    onClick={() => setJugadores(n)}
+                    className={`rounded-xl border-2 py-3 font-display text-3xl transition ${
+                      jugadores === n ? 'border-lime bg-lime/10' : 'border-zinc-800 bg-panel'
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <Opcion
             emoji="🔑"
             titulo="Tengo un código"
-            texto="Tu amigo ya ha creado el reto y te ha pasado su código."
+            texto="Un amigo ya ha creado el reto y te ha pasado su código."
             activa={unirse}
             onClick={() => setUnirse(true)}
           />
@@ -212,7 +235,7 @@ export function Onboarding() {
       )}
 
       {paso === 'codigo' && (
-        <Seccion titulo="Código del reto" sub="Son 6 letras o números. Te lo ha pasado tu amigo.">
+        <Seccion titulo="Código del reto" sub="Son 6 letras o números. Te lo ha pasado quien creó el reto.">
           <input
             autoFocus
             className="input text-center font-display text-4xl tracking-[0.3em] uppercase"
@@ -388,12 +411,12 @@ export function Onboarding() {
 function ResumenCamino({
   camino,
 }: {
-  camino: { modo: Modo; duracion: number; dificultad: string; fecha_inicio: string }
+  camino: { modo: Modo; duracion: number; dificultad: string; fecha_inicio: string; jugadores?: number }
 }) {
   const dif = configDificultad(camino.dificultad)
   return (
     <div className="mt-2 flex flex-wrap gap-2 text-sm">
-      <Chip>{camino.modo === 'coop' ? '🤝 Cooperativo' : '🧍 Solo'}</Chip>
+      <Chip>{camino.modo === 'coop' ? `🤝 Cooperativo · ${camino.jugadores ?? 2} personas` : '🧍 Solo'}</Chip>
       <Chip>📅 {camino.duracion} días</Chip>
       <Chip>
         {dif.emoji} {dif.nombre}
@@ -461,7 +484,7 @@ function Seccion({ titulo, sub, children }: { titulo: string; sub: string; child
 function traducir(msg: string): string {
   if (/ya estás en un reto/i.test(msg)) return 'Ya estás en un reto. Recarga la app.'
   if (/código no válido/i.test(msg)) return 'Ese código no existe.'
-  if (/ya tiene dos/i.test(msg)) return 'Ese reto ya tiene dos personas.'
+  if (/completo/i.test(msg)) return 'Ese reto ya está completo.'
   if (/ya ha empezado/i.test(msg)) return 'Ese reto ya ha empezado.'
   if (/fetch|network/i.test(msg)) return 'Sin conexión. Inténtalo de nuevo.'
   return msg

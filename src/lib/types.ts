@@ -6,6 +6,8 @@ export interface Reto {
   codigo: string
   creado_por: string
   modo: Modo
+  /** 1 en solo; de 2 a 4 en cooperativo */
+  jugadores: number
   duracion: Duracion
   dificultad: Dificultad
   fecha_inicio: string

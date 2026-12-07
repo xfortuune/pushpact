@@ -73,12 +73,12 @@ export function Perfil() {
 
       <Bloque titulo="Cómo entrenas">
         <EstiloSelector valor={profile.estilo ?? 'series'} max={ultimoMax} dificultad={reto.dificultad} onCambio={guardarEstilo} />
-        {coop && <p className="text-sm text-zinc-500">Es solo tuyo: tu compañero puede elegir otro.</p>}
+        {coop && <p className="text-sm text-zinc-500">Es solo tuyo: cada uno elige el suyo.</p>}
       </Bloque>
 
       <Bloque titulo={coop ? 'Tu camino (compartido)' : 'Tu camino'}>
         <p className="text-sm text-zinc-400">
-          {coop ? '🤝 Cooperativo' : '🧍 Solo'} · código <span className="font-mono text-zinc-200">{reto.codigo}</span>
+          {coop ? `🤝 Cooperativo · ${reto.jugadores} personas` : '🧍 Solo'} · código <span className="font-mono text-zinc-200">{reto.codigo}</span>
         </p>
         {coop && !empezado && <InvitarAmigo codigo={reto.codigo} />}
 

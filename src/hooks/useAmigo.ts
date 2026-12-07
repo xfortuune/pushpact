@@ -1,47 +1,55 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { sb } from '../lib/supabase'
 import { useAuth } from './useAuth'
 import type { Castigo, DailySet, Profile } from '../lib/types'
 
+export interface Companero {
+  perfil: Profile
+  hoy: DailySet[]
+  ayer: DailySet[]
+}
+
 /**
- * Datos del compañero de reto en tiempo real:
- * - sus series de hoy y de ayer
- * - los castigos (los que le pones tú y los que te pone él)
+ * Datos de los compañeros de reto (de 1 a 3) en tiempo real:
+ * - las series de hoy y de ayer de cada uno
+ * - los castigos del grupo
  * Cualquier cambio en Supabase llega por Realtime y se recarga al momento.
+ * (La RLS ya solo deja ver a la gente de tu reto.)
  */
-export function useAmigo(dia: number) {
+export function useCompaneros(dia: number) {
   const { session } = useAuth()
   const uid = session!.user.id
-  const [amigo, setAmigo] = useState<Profile | null>(null)
-  const [hoy, setHoy] = useState<DailySet[]>([])
-  const [ayer, setAyer] = useState<DailySet[]>([])
+  const [perfiles, setPerfiles] = useState<Profile[]>([])
+  const [series, setSeries] = useState<DailySet[]>([])
   const [castigos, setCastigos] = useState<Castigo[]>([])
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
+  const idsRef = useRef<string[]>([])
 
-  // Buscar al amigo (el otro perfil)
-  const cargarAmigo = useCallback(async () => {
-    const { data } = await sb().from('profiles').select('*').neq('id', uid).limit(1).maybeSingle()
-    setAmigo((data as Profile) ?? null)
-    if (!data) setCargando(false)
-    return (data as Profile) ?? null
+  const cargarPerfiles = useCallback(async () => {
+    const { data } = await sb().from('profiles').select('*').neq('id', uid).order('created_at')
+    const lista = (data as Profile[]) ?? []
+    setPerfiles(lista)
+    idsRef.current = lista.map((p) => p.id)
+    return lista
   }, [uid])
 
-  const cargarSeries = useCallback(
-    async (amigoId: string) => {
-      const { data } = await sb()
-        .from('daily_sets')
-        .select('*')
-        .eq('user_id', amigoId)
-        .in('dia', [dia - 1, dia])
-        .order('numero_serie')
-      const filas = (data as DailySet[]) ?? []
-      setHoy(filas.filter((s) => s.dia === dia))
-      setAyer(filas.filter((s) => s.dia === dia - 1))
+  const cargarSeries = useCallback(async () => {
+    const ids = idsRef.current
+    if (ids.length === 0) {
+      setSeries([])
       setCargando(false)
-    },
-    [dia],
-  )
+      return
+    }
+    const { data } = await sb()
+      .from('daily_sets')
+      .select('*')
+      .in('user_id', ids)
+      .in('dia', [dia - 1, dia])
+      .order('numero_serie')
+    setSeries((data as DailySet[]) ?? [])
+    setCargando(false)
+  }, [dia])
 
   const cargarCastigos = useCallback(async () => {
     const { data } = await sb().from('castigos').select('*').order('created_at', { ascending: false })
@@ -49,40 +57,32 @@ export function useAmigo(dia: number) {
   }, [])
 
   useEffect(() => {
-    let amigoId: string | null = null
     // Nombre único: en desarrollo React monta los efectos dos veces
     const canal = sb().channel(`hoy-${uid}-${dia}-${Math.random().toString(36).slice(2)}`)
 
     void (async () => {
-      const a = await cargarAmigo()
+      await cargarPerfiles()
       void cargarCastigos()
-      if (!a) return
-      amigoId = a.id
-      await cargarSeries(a.id)
+      await cargarSeries()
     })()
 
     canal
       // Series: filtramos en cliente (los DELETE no traen user_id)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'daily_sets' }, (p) => {
         const fila = (p.new ?? p.old) as Partial<DailySet>
-        if (amigoId && (fila.user_id === amigoId || fila.user_id === undefined)) void cargarSeries(amigoId)
+        if (fila.user_id === undefined || idsRef.current.includes(fila.user_id)) void cargarSeries()
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'castigos' }, () => void cargarCastigos())
-      // Si el amigo se registra mientras miras la pantalla
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'profiles' }, () => {
-        void cargarAmigo().then((a) => {
-          if (a) {
-            amigoId = a.id
-            void cargarSeries(a.id)
-          }
-        })
+      // Si alguien se une o cambia algo de su perfil mientras miras la pantalla
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => {
+        void cargarPerfiles().then(() => cargarSeries())
       })
       .subscribe()
 
     // Al volver a la app (desde segundo plano) refrescamos por si se perdió algún evento
     const alVolver = () => {
-      if (document.visibilityState === 'visible' && amigoId) {
-        void cargarSeries(amigoId)
+      if (document.visibilityState === 'visible') {
+        void cargarPerfiles().then(() => cargarSeries())
         void cargarCastigos()
       }
     }
@@ -92,20 +92,19 @@ export function useAmigo(dia: number) {
       document.removeEventListener('visibilitychange', alVolver)
       void sb().removeChannel(canal)
     }
-  }, [uid, dia, cargarAmigo, cargarSeries, cargarCastigos])
+  }, [uid, dia, cargarPerfiles, cargarSeries, cargarCastigos])
 
-  /** Poner un minicastigo al amigo por el día que falló */
+  /** Poner un minicastigo a un compañero por el día que falló */
   const ponerCastigo = useCallback(
-    async (diaFallado: number, descripcion: string) => {
-      if (!amigo) return
+    async (userId: string, diaFallado: number, descripcion: string) => {
       setError('')
       const { error } = await sb()
         .from('castigos')
-        .insert({ user_id: amigo.id, dia: diaFallado, elegido_por: uid, descripcion: descripcion.trim() })
+        .insert({ user_id: userId, dia: diaFallado, elegido_por: uid, descripcion: descripcion.trim() })
       if (error) setError(error.code === '23505' ? 'Ya tiene castigo para ese día' : error.message)
       await cargarCastigos()
     },
-    [amigo, uid, cargarCastigos],
+    [uid, cargarCastigos],
   )
 
   /** Marcar como cumplido un castigo que me han puesto */
@@ -119,28 +118,33 @@ export function useAmigo(dia: number) {
     [cargarCastigos],
   )
 
-  /** Mandar un "🔥 vamos" al amigo */
+  /** Mandar un "🔥 vamos" a un compañero */
   const animar = useCallback(
-    async (emoji = '🔥') => {
-      if (!amigo) return false
-      const { error } = await sb().from('cheers').insert({ from_user: uid, to_user: amigo.id, emoji })
+    async (userId: string, emoji = '🔥') => {
+      const { error } = await sb().from('cheers').insert({ from_user: uid, to_user: userId, emoji })
       if (error) setError(error.message)
       return !error
     },
-    [amigo, uid],
+    [uid],
   )
+
+  const companeros: Companero[] = perfiles.map((perfil) => ({
+    perfil,
+    hoy: series.filter((s) => s.user_id === perfil.id && s.dia === dia),
+    ayer: series.filter((s) => s.user_id === perfil.id && s.dia === dia - 1),
+  }))
 
   return {
     animar,
     cargando,
     error,
-    amigo,
-    hoy,
-    ayer,
+    companeros,
+    /** Nombre de cada persona del grupo (para los castigos) */
+    nombres: Object.fromEntries(perfiles.map((p) => [p.id, p.nombre])) as Record<string, string>,
     /** Castigos que me han puesto a mí */
     misCastigos: castigos.filter((c) => c.user_id === uid),
-    /** Castigos que le he puesto yo al amigo */
-    castigosAmigo: castigos.filter((c) => amigo && c.user_id === amigo.id),
+    /** Castigos de cada compañero */
+    castigosDe: (userId: string) => castigos.filter((c) => c.user_id === userId),
     ponerCastigo,
     cumplirCastigo,
   }

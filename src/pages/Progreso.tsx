@@ -11,11 +11,11 @@ import { LineChart, type Serie } from '../components/LineChart'
 import { InsigniasGrid } from '../components/InsigniasGrid'
 import { Hucha } from '../components/Hucha'
 import { FotosAntesDespues } from '../components/FotosAntesDespues'
+import { RoadmapGrupo } from '../components/RoadmapGrupo'
 import type { Profile } from '../lib/types'
 
-/** Colores de cada persona en las gráficas (validados para modo oscuro) */
-const COLOR_YO = '#7fab18'
-const COLOR_AMIGO = '#3d96dd'
+/** Colores de cada persona en las gráficas (tú siempre el primero) */
+const COLORES = ['#7fab18', '#3d96dd', '#e8833a', '#b678e0']
 
 const fmt = (n: number) => n.toLocaleString('es-ES')
 
@@ -27,11 +27,10 @@ export function Progreso() {
 
   const diaHoy = reto ? diaDelReto(reto.fecha_inicio) : 0
 
-  // Yo primero, luego el amigo
+  // Yo primero, luego el resto del grupo
   const personas = useMemo(() => {
     const yo = perfiles.find((p) => p.id === uid)
-    const otro = perfiles.find((p) => p.id !== uid)
-    return [yo, otro].filter((p): p is Profile => !!p)
+    return [yo, ...perfiles.filter((p) => p.id !== uid)].filter((p): p is Profile => !!p)
   }, [perfiles, uid])
 
   const stats = useMemo(
@@ -60,7 +59,7 @@ export function Progreso() {
     )
   }
 
-  const color = (p: Profile) => (p.id === uid ? COLOR_YO : COLOR_AMIGO)
+  const color = (p: Profile) => COLORES[Math.max(0, personas.indexOf(p)) % COLORES.length]
   const nombre = (p: Profile) => (p.id === uid ? `${p.nombre} (tú)` : p.nombre)
 
   const seriesMax: Serie[] = personas.map((p) => ({
@@ -92,6 +91,28 @@ export function Progreso() {
             color: color(p),
             estados: stats.get(p.id)!.estados,
           }))}
+        />
+      </Seccion>
+
+      {/* El camino de cada uno */}
+      <Seccion titulo={personas.length > 1 ? 'Roadmap del grupo' : 'Tu roadmap'}>
+        <RoadmapGrupo
+          personas={personas.map((p) => {
+            const st = stats.get(p.id)!
+            return {
+              perfil: p,
+              color: color(p),
+              esYo: p.id === uid,
+              estados: st.estados,
+              diasCompletados: st.diasCompletados,
+              rachaActual: st.rachaActual,
+            }
+          })}
+          tests={tests}
+          diaHoy={diaHoy}
+          duracion={reto.duracion}
+          dificultad={reto.dificultad}
+          fechaInicio={reto.fecha_inicio}
         />
       </Seccion>
 
@@ -138,7 +159,7 @@ export function Progreso() {
       </Seccion>
 
       {/* Comparativa */}
-      <Seccion titulo={personas.length > 1 ? 'Cara a cara' : 'Tus números'}>
+      <Seccion titulo={personas.length > 2 ? 'El grupo' : personas.length > 1 ? 'Cara a cara' : 'Tus números'}>
         <div className="card overflow-hidden p-0">
           <table className="w-full text-sm">
             <thead>
@@ -148,7 +169,7 @@ export function Progreso() {
                   <th key={p.id} className="px-2 py-3 text-right font-semibold">
                     <span className="inline-flex items-center gap-1.5">
                       <span className="size-2 rounded-full" style={{ background: color(p) }} />
-                      {p.nombre}
+                      <span className="max-w-16 truncate">{p.nombre}</span>
                     </span>
                   </th>
                 ))}

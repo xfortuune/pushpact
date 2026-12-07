@@ -18,7 +18,7 @@ import { EditarReps } from '../components/EditarReps'
 import { RetestCard } from '../components/RetestCard'
 import { AmigoCard } from '../components/AmigoCard'
 import { MiCastigo } from '../components/MiCastigo'
-import { useAmigo } from '../hooks/useAmigo'
+import { useCompaneros } from '../hooks/useAmigo'
 import { Descanso, desbloquearAudio } from '../components/Descanso'
 import { SeriesExtra } from '../components/SeriesExtra'
 import type { DailySet } from '../lib/types'
@@ -45,7 +45,7 @@ export function Hoy() {
 /** Antes del día 1: cuenta atrás, invitación (cooperativo) y el calendario que viene */
 function AntesDeEmpezar({ dia }: { dia: number }) {
   const { reto, tests, session, profile, recargar } = useAuth()
-  const [companero, setCompanero] = useState<string | null | undefined>(undefined)
+  const [companeros, setCompaneros] = useState<string[] | undefined>(undefined)
   const uid = session!.user.id
 
   useEffect(() => {
@@ -55,9 +55,8 @@ function AntesDeEmpezar({ dia }: { dia: number }) {
         .from('profiles')
         .select('nombre')
         .neq('id', uid)
-        .limit(1)
-        .maybeSingle()
-        .then(({ data }) => setCompanero((data as { nombre: string } | null)?.nombre ?? null))
+        .order('created_at')
+        .then(({ data }) => setCompaneros(((data as { nombre: string }[]) ?? []).map((p) => p.nombre)))
     buscar()
     const alVolver = () => document.visibilityState === 'visible' && buscar()
     document.addEventListener('visibilitychange', alVolver)
@@ -68,6 +67,7 @@ function AntesDeEmpezar({ dia }: { dia: number }) {
   const faltan = 1 - dia
   const max = [...tests].sort((a, b) => b.dia - a.dia)[0]?.max_reps ?? 15
   const estilo = profile?.estilo ?? 'series'
+  const pendientes = Math.max(0, reto.jugadores - 1 - (companeros?.length ?? 0))
 
   return (
     <Pantalla>
@@ -78,14 +78,19 @@ function AntesDeEmpezar({ dia }: { dia: number }) {
       </p>
       <InstalarApp descartable />
 
-      {reto.modo === 'coop' &&
-        (companero === undefined ? null : companero ? (
-          <p className="card mt-5 text-center">
-            🤝 <b>{companero}</b> ya se ha unido. ¡Listos para empezar!
-          </p>
-        ) : (
-          <InvitarAmigo codigo={reto.codigo} className="mt-5" />
-        ))}
+      {reto.modo === 'coop' && companeros !== undefined && (
+        <>
+          {companeros.length > 0 && (
+            <p className="card mt-5 text-center">
+              🤝 Ya {companeros.length === 1 ? 'se ha unido' : 'se han unido'} <b>{listaNombres(companeros)}</b>.{' '}
+              {pendientes === 0
+                ? '¡Estáis todos, listos para empezar!'
+                : `Falta${pendientes === 1 ? '' : 'n'} ${pendientes} por unirse.`}
+            </p>
+          )}
+          {pendientes > 0 && <InvitarAmigo codigo={reto.codigo} className="mt-5" />}
+        </>
+      )}
 
       <h2 className="mb-3 mt-8 text-sm font-semibold uppercase tracking-widest text-zinc-500">Cómo quieres entrenar</h2>
       <EstiloSelector
@@ -116,7 +121,7 @@ function DiaActivo({ dia }: { dia: number }) {
   const total = reto?.duracion ?? 0
   const coop = reto?.modo === 'coop'
   const d = useDia(dia)
-  const a = useAmigo(dia)
+  const a = useCompaneros(dia)
   const [editando, setEditando] = useState<DailySet | null>(null)
   const [verAyer, setVerAyer] = useState(false)
   const [descansoDesde, setDescansoDesde] = useState<number | null>(null)
@@ -179,7 +184,7 @@ function DiaActivo({ dia }: { dia: number }) {
         </div>
       </div>
 
-      <MiCastigo castigos={castigosPendientes} amigo={a.amigo} onCumplir={(id) => void a.cumplirCastigo(id)} />
+      <MiCastigo castigos={castigosPendientes} nombres={a.nombres} onCumplir={(id) => void a.cumplirCastigo(id)} />
 
       {/* Comodín para recuperar ayer */}
       {d.puedeUsarComodin && (
@@ -232,20 +237,27 @@ function DiaActivo({ dia }: { dia: number }) {
 
       {!d.cargando && <SeriesExtra dia={dia} />}
 
-      {/* El día del compañero, en directo (solo en cooperativo) */}
-      {coop && (
-        <AmigoCard
-          dia={dia}
-          amigo={a.amigo}
-          hoy={a.hoy}
-          ayer={a.ayer}
-          cargando={a.cargando}
-          castigosAmigo={a.castigosAmigo}
-          error={a.error}
-          onCastigar={a.ponerCastigo}
-          onAnimar={a.animar}
-        />
-      )}
+      {/* El día de cada compañero, en directo (solo en cooperativo) */}
+      {coop &&
+        (a.cargando ? (
+          <div className="mt-8 h-32 animate-pulse rounded-2xl bg-panel" />
+        ) : a.companeros.length === 0 ? (
+          <SinCompaneros />
+        ) : (
+          a.companeros.map((c) => (
+            <AmigoCard
+              key={c.perfil.id}
+              dia={dia}
+              amigo={c.perfil}
+              hoy={c.hoy}
+              ayer={c.ayer}
+              castigosAmigo={a.castigosDe(c.perfil.id)}
+              error={a.error}
+              onCastigar={(diaFallado, desc) => a.ponerCastigo(c.perfil.id, diaFallado, desc)}
+              onAnimar={(emoji) => a.animar(c.perfil.id, emoji)}
+            />
+          ))
+        ))}
 
       {/* Series de ayer, desbloqueadas con comodín */}
       {d.ayerDesbloqueado && d.ayer.length > 0 && (
@@ -301,4 +313,22 @@ function Etiqueta({ tipo }: { tipo: 'normal' | 'suave' | 'test' }) {
     test: { txt: 'Día de re-test 🎯', cls: 'bg-orange/15 text-orange' },
   }[tipo]
   return <span className={`mt-3 inline-block rounded-full px-3 py-1 text-sm font-semibold ${t.cls}`}>{t.txt}</span>
+}
+
+/** Cooperativo en el que nadie más se llegó a unir */
+function SinCompaneros() {
+  return (
+    <section className="card mt-8 text-center">
+      <div className="text-3xl">👀</div>
+      <p className="mt-2 font-semibold">Nadie más se unió</p>
+      <p className="mt-1 text-sm text-zinc-400">
+        El reto empezó sin tus compañeros, así que lo estás haciendo en solitario. ¡Sigue a tope! 💪
+      </p>
+    </section>
+  )
+}
+
+/** "Ana", "Ana y Luis", "Ana, Luis y Marta" */
+function listaNombres(n: string[]) {
+  return n.length <= 1 ? (n[0] ?? '') : `${n.slice(0, -1).join(', ')} y ${n.at(-1)}`
 }

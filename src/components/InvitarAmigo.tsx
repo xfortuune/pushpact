@@ -30,7 +30,7 @@ export function InvitarAmigo({ codigo, className = '' }: { codigo: string; class
   return (
     <section className={`card border-lime/40 text-center ${className}`}>
       <div className="text-3xl">🤝</div>
-      <p className="mt-1 font-semibold">Invita a tu compañero</p>
+      <p className="mt-1 font-semibold">Invita a tu grupo</p>
       <p className="mt-1 text-sm text-zinc-400">
         Que cree su cuenta, elija <b className="text-zinc-200">Cooperativo → Tengo un código</b> y ponga:
       </p>

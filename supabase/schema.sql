@@ -40,6 +40,10 @@ create table if not exists public.retos (
   created_at       timestamptz not null default now()
 );
 
+-- Cuántas personas hacen el reto: 1 (solo) o de 2 a 4 (cooperativo)
+alter table public.retos add column if not exists jugadores int not null default 1 check (jugadores between 1 and 4);
+update public.retos set jugadores = 2 where modo = 'coop' and jugadores < 2;
+
 -- Versión antigua (un único reto compartido): ya no se usa
 drop table if exists public.reto;
 
@@ -195,7 +199,10 @@ $$;
 -- =====================================================================
 -- Crear un reto / unirse con código (únicas formas de entrar en un reto)
 -- =====================================================================
-create or replace function public.crear_reto(p_modo text, p_duracion int, p_dificultad text, p_fecha_inicio date)
+drop function if exists public.crear_reto(text, int, text, date);
+create or replace function public.crear_reto(
+  p_modo text, p_duracion int, p_dificultad text, p_fecha_inicio date, p_jugadores int default 2
+)
 returns public.retos language plpgsql security definer set search_path = public as $$
 declare r retos;
 begin
@@ -209,19 +216,25 @@ begin
   if p_fecha_inicio < (now() at time zone 'Europe/Madrid')::date then
     raise exception 'La fecha de inicio no puede ser anterior a hoy';
   end if;
-  insert into retos (creado_por, modo, duracion, dificultad, fecha_inicio)
-  values (auth.uid(), p_modo, p_duracion, p_dificultad, p_fecha_inicio)
+  if p_modo = 'coop' and (p_jugadores is null or p_jugadores not between 2 and 4) then
+    raise exception 'En cooperativo sois de 2 a 4 personas';
+  end if;
+  insert into retos (creado_por, modo, duracion, dificultad, fecha_inicio, jugadores)
+  values (auth.uid(), p_modo, p_duracion, p_dificultad, p_fecha_inicio,
+          case when p_modo = 'coop' then p_jugadores else 1 end)
   returning * into r;
   update profiles set reto_id = r.id where id = auth.uid();
   return r;
 end $$;
 
 -- Ver un reto por su código antes de unirse (sin unirse aún)
+drop function if exists public.ver_reto_por_codigo(text);
 create or replace function public.ver_reto_por_codigo(p_codigo text)
-returns table (modo text, duracion int, dificultad text, fecha_inicio date, creador text, miembros int)
+returns table (modo text, duracion int, dificultad text, fecha_inicio date, creador text, miembros int, jugadores int)
 language sql stable security definer set search_path = public as $$
   select r.modo, r.duracion, r.dificultad, r.fecha_inicio, nombre_de(r.creado_por),
-         (select count(*)::int from profiles p where p.reto_id = r.id)
+         (select count(*)::int from profiles p where p.reto_id = r.id),
+         r.jugadores
   from retos r where r.codigo = upper(trim(p_codigo))
 $$;
 
@@ -236,11 +249,11 @@ begin
   if (select reto_id from profiles where id = auth.uid()) is not null then
     raise exception 'Ya estás en un reto';
   end if;
-  select * into r from retos where codigo = upper(trim(p_codigo));
+  select * into r from retos where codigo = upper(trim(p_codigo)) for update; -- evita que entren dos a la vez en la última plaza
   if not found then raise exception 'Código no válido'; end if;
   if r.modo <> 'coop' then raise exception 'Ese reto es individual'; end if;
-  if (select count(*) from profiles where reto_id = r.id) >= 2 then
-    raise exception 'Ese reto ya tiene dos personas';
+  if (select count(*) from profiles where reto_id = r.id) >= r.jugadores then
+    raise exception 'Ese reto ya está completo';
   end if;
   if (now() at time zone 'Europe/Madrid')::date > r.fecha_inicio then
     raise exception 'Ese reto ya ha empezado';
@@ -409,10 +422,10 @@ revoke insert, update on public.profiles from anon, authenticated;
 grant insert (id, nombre, avatar_url, peso_inicial, estilo) on public.profiles to authenticated;
 grant update (id, nombre, avatar_url, peso_inicial, estilo) on public.profiles to authenticated;
 
-revoke execute on function public.crear_reto(text, int, text, date) from anon, public;
+revoke execute on function public.crear_reto(text, int, text, date, int) from anon, public;
 revoke execute on function public.unirse_a_reto(text) from anon, public;
 revoke execute on function public.ver_reto_por_codigo(text) from anon, public;
-grant execute on function public.crear_reto(text, int, text, date) to authenticated;
+grant execute on function public.crear_reto(text, int, text, date, int) to authenticated;
 grant execute on function public.unirse_a_reto(text) to authenticated;
 grant execute on function public.ver_reto_por_codigo(text) to authenticated;
 

@@ -5,10 +5,9 @@ import { planConfig } from '../config/planConfig'
 
 interface Props {
   dia: number
-  amigo: Profile | null
+  amigo: Profile
   hoy: DailySet[]
   ayer: DailySet[]
-  cargando: boolean
   castigosAmigo: Castigo[]
   error: string
   onCastigar: (diaFallado: number, descripcion: string) => Promise<void>
@@ -16,21 +15,7 @@ interface Props {
 }
 
 /** El día del amigo en tiempo real + elegir su minicastigo si ayer falló */
-export function AmigoCard({ dia, amigo, hoy, ayer, cargando, castigosAmigo, error, onCastigar, onAnimar }: Props) {
-  if (cargando) return <div className="mt-8 h-32 animate-pulse rounded-2xl bg-panel" />
-
-  if (!amigo) {
-    return (
-      <section className="card mt-8 text-center">
-        <div className="text-3xl">👀</div>
-        <p className="mt-2 font-semibold">Tu compañero no se unió</p>
-        <p className="mt-1 text-sm text-zinc-400">
-          El reto empezó sin él, así que lo estás haciendo en solitario. ¡Sigue a tope! 💪
-        </p>
-      </section>
-    )
-  }
-
+export function AmigoCard({ dia, amigo, hoy, ayer, castigosAmigo, error, onCastigar, onAnimar }: Props) {
   const hechas = hoy.reduce((a, s) => a + s.reps_hechas, 0)
   const objetivo = hoy.reduce((a, s) => a + s.reps_objetivo, 0)
   const pct = objetivo ? Math.min(100, Math.round((hechas / objetivo) * 100)) : 0
@@ -41,7 +26,7 @@ export function AmigoCard({ dia, amigo, hoy, ayer, cargando, castigosAmigo, erro
   const castigoAyer = castigosAmigo.find((c) => c.dia === dia - 1)
 
   return (
-    <section className={`card mt-8 ${completo ? 'border-lime/60' : ''}`}>
+    <section className={`card mt-6 ${completo ? 'border-lime/60' : ''}`}>
       <div className="flex items-center justify-between">
         <div>
           <div className="text-xs font-semibold uppercase tracking-widest text-zinc-500">Tu compañero</div>

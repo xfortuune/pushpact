@@ -14,7 +14,9 @@
 
 1. Menú izquierdo → **SQL Editor** → **New query**.
 2. Pega el contenido entero de [`supabase/schema.sql`](supabase/schema.sql) y pulsa **Run**.
-3. Debe salir *Success. No rows returned*. Puedes comprobarlo en **Table Editor**: verás `retos`, `profiles`, `tests`, `daily_sets`…
+3. Debe salir *Success. No rows returned*. Puedes comprobarlo en **Table Editor**: verás `retos`, `partidas`, `profiles`, `tests`, `daily_sets`…
+
+> ¿Tu base de datos es de antes de las partidas (la tabla `profiles` tiene `reto_id`)? Ejecuta primero [`supabase/migracion_partidas.sql`](supabase/migracion_partidas.sql) y justo después `schema.sql`. Pasa tus datos al nuevo formato sin perder nada.
 
 ## 3. Configurar el login (email + contraseña)
 

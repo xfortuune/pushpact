@@ -11,7 +11,9 @@ PWA mobile-first (se instala en la pantalla de inicio del móvil) hecha con Reac
 - **Progreso:** cuadrículas del reto, rachas, flexiones totales, insignias, gráficas del máximo y del peso, hucha del viaje, fotos antes/después y cuenta atrás del viaje.
 - **Perfil:** nombre, camino (duración, dificultad, fechas), viaje, hucha e instalar la app.
 
-Cada persona solo ve los datos de su propio reto (RLS en Supabase).
+- **Partidas:** hasta 3 retos a la vez (ranuras arriba de cada pantalla). Cada día haces UN entreno —el de tu partida más exigente, o el re-test si toca— y cuenta en todas tus partidas en marcha. El máximo es uno para todas; comodines, castigos, insignias y hucha son de cada partida.
+
+Cada persona solo ve los datos de la gente con la que comparte alguna partida (RLS en Supabase).
 
 ## Puesta en marcha
 

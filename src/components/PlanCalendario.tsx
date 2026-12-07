@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { planCompleto, type DiaPlan } from '../lib/plan'
+import { nombreVariante, planCompleto, type DiaPlan } from '../lib/plan'
 import { fechaDeDia } from '../lib/dates'
 
 const ESTILO: Record<DiaPlan['tipo'], string> = {
@@ -87,18 +87,21 @@ export function PlanCalendario({
             {sel.series.map((r, i) => (
               <span key={i} className="rounded-lg bg-zinc-800 px-2.5 py-1 font-display text-lg">
                 {r}
+                {sel.variantes[i] && (
+                  <span className="ml-1 font-sans text-xs text-lime">{nombreVariante(sel.variantes[i])}</span>
+                )}
               </span>
             ))}
           </div>
           <p className="mt-2 text-xs text-zinc-500">
             {sel.tipo === 'test'
               ? 'Calentamiento y después tu test de máximo: el plan se ajusta a tu nueva marca.'
-              : `${sel.series.length} series · ${sel.total} flexiones`}
+              : `${sel.series.length} series · ${sel.total} flexiones · máximo previsto ≈ ${Math.round(sel.maxBase)}`}
           </p>
         </div>
       )}
       <p className="mt-2 text-xs text-zinc-600">
-        Calculado con tu máximo de hoy ({max}). Tras cada re-test sube solo.
+        Punto de partida: {max} flexiones. El plan sube un poco cada día y los re-tests lo ajustan a cómo vas.
       </p>
     </div>
   )

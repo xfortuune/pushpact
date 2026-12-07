@@ -1,6 +1,6 @@
 import { configDificultad } from '../config/planConfig'
 import { diffDias, fechaDeDia } from './dates'
-import { planDelDia, type DiaPlan } from './plan'
+import { maxPrevistoConTests, planDelDia, type DiaPlan } from './plan'
 import type { Reto, Test } from './types'
 
 /**
@@ -61,6 +61,7 @@ export interface Entreno {
   activas: Reto[]
   /** ¿Alguna de ellas pone serie castigo si fallas? */
   serieCastigo: boolean
+  /** Máximo previsto de ese día en la partida de la que sale el plan */
   max: number
 }
 
@@ -68,16 +69,18 @@ export interface Entreno {
  * El único entreno de un día, para todas tus partidas:
  * - si a alguna le toca re-test (y no has hecho uno en la última semana), re-test;
  * - si no, el plan más exigente (más flexiones) de tus partidas en marcha.
+ * Las reps salen del máximo PREVISTO de cada partida, que sube día a día.
  */
 export function entrenoDeFecha(fecha: string, retos: Reto[], tests: TestBD[], estilo: string): Entreno | null {
-  const max = maxParaFecha(fecha, tests)
   const activas = partidasActivas(retos, fecha)
-  if (max == null || activas.length === 0) return null
+  if (tests.length === 0 || activas.length === 0) return null
 
-  const planes = activas.map((reto) => ({
-    reto,
-    plan: planDelDia(diaDeFecha(reto.fecha_inicio, fecha), max, reto.dificultad, estilo),
-  }))
+  // Cada partida con su máximo previsto (sube cada día desde tu punto de partida en ella)
+  const planes = activas.map((reto) => {
+    const dia = diaDeFecha(reto.fecha_inicio, fecha)
+    const max = maxPrevistoConTests(dia, testsConDia(tests, reto.fecha_inicio), reto.duracion, reto.dificultad) ?? 1
+    return { reto, max, plan: planDelDia(dia, max, reto.dificultad, estilo, reto.duracion) }
+  })
   const testReciente = tests.some((t) => {
     const d = diffDias(t.fecha, fecha)
     return d > 0 && d <= 7
@@ -90,6 +93,5 @@ export function entrenoDeFecha(fecha: string, retos: Reto[], tests: TestBD[], es
     ...elegido,
     activas,
     serieCastigo: activas.some((r) => configDificultad(r.dificultad).serieCastigo),
-    max,
   }
 }

@@ -13,13 +13,17 @@ export interface ConfigDificultad {
   nombre: string
   emoji: string
   descripcion: string
-  /** Días normales: la intensidad (sobre tu máximo) sube linealmente dentro de cada bloque de re-test */
-  intensidadInicio: number
-  intensidadFin: number
+  /**
+   * Días normales: cada serie = máximo PREVISTO de ese día × intensidad × multiplicador de la serie.
+   * El máximo previsto sube cada día desde tu punto de partida hasta tu punto de partida × crecimiento.
+   */
+  intensidad: number
+  /** Cuánto se multiplica tu máximo al final de un camino largo (90-120 días) */
+  crecimiento: number
   /** Multiplicador de cada serie sobre la intensidad del día (una entrada = una serie) */
   series: number[]
   /** Estilo «pocas series, más reps»: 3 series más cerca de tu máximo */
-  pocasSeries: { intensidadInicio: number; intensidadFin: number; series: number[] }
+  pocasSeries: { intensidad: number; series: number[] }
   /** Día suave: número de series y % del máximo */
   suave: { series: number; porcentaje: number }
   /** Comodines para marcar el día de ayer en todo el reto (el SQL usa los mismos: 5/3/1) */
@@ -37,11 +41,11 @@ export const planConfig = {
     facil: {
       nombre: 'Fácil',
       emoji: '🌱',
-      descripcion: 'Menos volumen para ir cogiendo el hábito. 5 comodines y sin serie castigo si fallas.',
-      intensidadInicio: 0.45,
-      intensidadFin: 0.62,
+      descripcion: 'Tu máximo ×2 al final del camino. 5 comodines y sin serie castigo si fallas.',
+      intensidad: 0.5,
+      crecimiento: 2,
       series: [1, 1, 0.9, 0.8],
-      pocasSeries: { intensidadInicio: 0.72, intensidadFin: 0.9, series: [1, 1, 0.9] },
+      pocasSeries: { intensidad: 0.75, series: [1, 1, 0.9] },
       suave: { series: 3, porcentaje: 0.4 },
       comodines: 5,
       serieCastigo: false,
@@ -49,11 +53,11 @@ export const planConfig = {
     moderada: {
       nombre: 'Moderada',
       emoji: '🔥',
-      descripcion: 'Volumen que sube poco a poco. 3 comodines y serie castigo si fallas.',
-      intensidadInicio: 0.55,
-      intensidadFin: 0.75,
+      descripcion: 'Tu máximo ×3 al final del camino. 3 comodines y serie castigo si fallas.',
+      intensidad: 0.6,
+      crecimiento: 3,
       series: [1, 1, 0.9, 0.9, 0.8],
-      pocasSeries: { intensidadInicio: 0.85, intensidadFin: 1, series: [1, 1, 0.9] },
+      pocasSeries: { intensidad: 0.85, series: [1, 1, 0.9] },
       suave: { series: 3, porcentaje: 0.45 },
       comodines: 3,
       serieCastigo: true,
@@ -61,11 +65,11 @@ export const planConfig = {
     dificil: {
       nombre: 'Difícil',
       emoji: '💀',
-      descripcion: 'Mucho volumen, cerca de tu máximo. 1 solo comodín y serie castigo si fallas.',
-      intensidadInicio: 0.62,
-      intensidadFin: 0.82,
+      descripcion: 'Tu máximo ×4 al final del camino. 1 solo comodín y serie castigo si fallas.',
+      intensidad: 0.68,
+      crecimiento: 4,
       series: [1, 1, 1, 0.9, 0.9, 0.8],
-      pocasSeries: { intensidadInicio: 0.9, intensidadFin: 1.05, series: [1, 1, 0.9] },
+      pocasSeries: { intensidad: 0.92, series: [1, 1, 0.9] },
       suave: { series: 4, porcentaje: 0.5 },
       comodines: 1,
       serieCastigo: true,
@@ -77,6 +81,21 @@ export const planConfig = {
     series: { nombre: 'Muchas series', emoji: '🔁', descripcion: 'Más series con menos flexiones cada una (4-6 series).' },
     reps: { nombre: 'Pocas series', emoji: '💪', descripcion: '3 series duras, casi a tu máximo desde el primer día.' },
   } satisfies Record<Estilo, { nombre: string; emoji: string; descripcion: string }>,
+
+  /**
+   * Parte del crecimiento que se alcanza según la duración (un mes no da para triplicar).
+   * Ej.: moderada (×3) en 60 días → 1 + 2 × 0,85 = ×2,7.
+   */
+  gananciaPorDuracion: { 30: 0.6, 60: 0.85, 90: 1, 120: 1 } as Record<Duracion, number>,
+
+  /** Curva del máximo previsto: < 1 sube más al principio y se suaviza al final */
+  curva: 0.85,
+
+  /**
+   * Re-test por debajo de lo previsto: el plan baja solo esta parte de la diferencia
+   * (0,5 = a medias). Si sale mejor de lo previsto, sube del todo.
+   */
+  ajusteRetestPeor: 0.5,
 
   /** Cada cuántos días hay re-test (15 → días 15, 30, 45 …) */
   cadaCuantosRetest: 15,
@@ -100,13 +119,16 @@ export const planConfig = {
   descanso: { segundos: 90, minimo: 15, maximo: 300, paso: 15 },
 
   /**
-   * Variantes que se desbloquean al llegar a un máximo en un test.
-   * Una vez desbloqueadas, salen en Hoy como serie extra opcional
-   * (no cuenta para completar el día). Reps = máximo actual × porcentaje.
+   * Variantes de flexión.
+   * - En el plan: a partir de `entraEn` (parte del camino hecha) sustituyen alguna serie del día;
+   *   reps = reps de esa serie × `factorSerie`. Cuentan para completar el día.
+   * - Extra opcional: se desbloquean al llegar a `desbloqueo` en un test (reps = máximo × porcentaje).
    */
   variantes: [
     {
       codigo: 'diamante',
+      entraEn: 0.25,
+      factorSerie: 0.7,
       nombre: 'Diamante 💎',
       desbloqueo: 25,
       porcentaje: 0.3,
@@ -114,6 +136,8 @@ export const planConfig = {
     },
     {
       codigo: 'declinadas',
+      entraEn: 0.45,
+      factorSerie: 0.8,
       nombre: 'Declinadas 🪑',
       desbloqueo: 35,
       porcentaje: 0.35,
@@ -121,6 +145,8 @@ export const planConfig = {
     },
     {
       codigo: 'arquero',
+      entraEn: 0.65,
+      factorSerie: 0.45,
       nombre: 'Arquero 🏹',
       desbloqueo: 45,
       porcentaje: 0.15,
@@ -128,6 +154,8 @@ export const planConfig = {
     },
     {
       codigo: 'palmada',
+      entraEn: 0.85,
+      factorSerie: 0.45,
       nombre: 'Con palmada 👏',
       desbloqueo: 55,
       porcentaje: 0.15,

@@ -123,7 +123,7 @@ export function RoadmapGrupo({
             {verCal && max != null && (
               <div className="mt-3">
                 <PlanCalendario
-                  max={max}
+                  max={inicial ?? max}
                   duracion={duracion}
                   dificultad={dificultad}
                   estilo={p.perfil.estilo}

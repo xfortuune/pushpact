@@ -93,6 +93,8 @@ create table if not exists public.daily_sets (
   updated_at     timestamptz not null default now(),
   primary key (user_id, fecha, numero_serie)
 );
+-- Variante de flexión de la serie (diamante, declinadas…); null = normal
+alter table public.daily_sets add column if not exists variante text check (char_length(variante) <= 30);
 
 -- ---------- Comodines: marcar el día de ayer (cada partida tiene los suyos) ----------
 create table if not exists public.comodines (

@@ -73,6 +73,8 @@ export interface DailySet {
   reps_hechas: number
   completada: boolean
   es_castigo: boolean
+  /** Variante de flexión de esta serie (null = normal) */
+  variante: string | null
   updated_at: string
 }
 

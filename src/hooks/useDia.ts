@@ -20,6 +20,7 @@ function filasDelEntreno(uid: string, fecha: string, e: Entreno, conCastigo: boo
     reps_hechas: 0,
     completada: false,
     es_castigo: false,
+    variante: e.plan.variantes[i] ?? null,
   }))
   if (conCastigo) {
     filas.push({
@@ -30,6 +31,7 @@ function filasDelEntreno(uid: string, fecha: string, e: Entreno, conCastigo: boo
       reps_hechas: 0,
       completada: false,
       es_castigo: true,
+      variante: null,
     })
   }
   return filas
@@ -72,7 +74,7 @@ export function useDia(dia: number) {
   const refs = useRef({ entreno, entrenoAyer, retos })
   refs.current = { entreno, entrenoAyer, retos }
   // Para recargar cuando cambia el plan del día (estilo, nuevas partidas, re-test…)
-  const firma = `${entreno?.plan.series.join()}|${entreno?.serieCastigo}|${entrenoAyer ? 1 : 0}`
+  const firma = `${entreno?.plan.series.join()}${entreno?.plan.variantes.join()}|${entreno?.serieCastigo}|${entrenoAyer ? 1 : 0}`
 
   const [hoy, setHoy] = useState<DailySet[]>([])
   const [ayer, setAyer] = useState<DailySet[]>([])
@@ -97,10 +99,11 @@ export function useDia(dia: number) {
 
     // Si aún no has empezado hoy y el entreno ha cambiado (estilo, partidas…), se rehace
     if (entreno && filasHoy.length > 0 && !filasHoy.some((s) => s.completada || s.reps_hechas > 0)) {
-      const esperado = entreno.plan.series.join() + (conCastigo ? '+c' : '')
+      const esperado =
+        entreno.plan.series.map((r, i) => `${r}${entreno.plan.variantes[i] ?? ''}`).join() + (conCastigo ? '+c' : '')
       const actual =
         ordenar(filasHoy.filter((s) => !s.es_castigo))
-          .map((s) => s.reps_objetivo)
+          .map((s) => `${s.reps_objetivo}${s.variante ?? ''}`)
           .join() + (filasHoy.some((s) => s.es_castigo) ? '+c' : '')
       if (esperado !== actual) {
         const del = await sb().from('daily_sets').delete().eq('user_id', uid).eq('fecha', fechaHoy)

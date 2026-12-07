@@ -9,6 +9,8 @@ import { Pantalla } from '../components/Pantalla'
 import { DayGrid, LeyendaGrid, TEXTO_ESTADO } from '../components/DayGrid'
 import { LineChart, type Serie } from '../components/LineChart'
 import { InsigniasGrid } from '../components/InsigniasGrid'
+import { Hucha } from '../components/Hucha'
+import { FotosAntesDespues } from '../components/FotosAntesDespues'
 import type { Profile } from '../lib/types'
 
 /** Colores de cada persona en las gráficas (validados para modo oscuro) */
@@ -19,7 +21,7 @@ const fmt = (n: number) => n.toLocaleString('es-ES')
 
 export function Progreso() {
   const { session, reto } = useAuth()
-  const { cargando, error, perfiles, series, tests, pesos, ganadas, recargar } = useProgreso()
+  const { cargando, error, perfiles, series, tests, pesos, ganadas, extras, recargar } = useProgreso()
   const [sel, setSel] = useState<number | null>(null)
   const uid = session!.user.id
 
@@ -73,6 +75,18 @@ export function Progreso() {
       {error && <p className="mt-3 rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</p>}
 
       <CuentaAtras diaHoy={diaHoy} fechaViaje={reto.fecha_viaje} destino={reto.destino} />
+
+      <Seccion titulo="Hucha del viaje">
+        <Hucha
+          eurosPorFallo={reto.euros_por_fallo == null ? null : Number(reto.euros_por_fallo)}
+          personas={personas.map((p) => ({
+            id: p.id,
+            nombre: p.nombre,
+            color: color(p),
+            estados: stats.get(p.id)!.estados,
+          }))}
+        />
+      </Seccion>
 
       {/* Cuadrículas */}
       <Seccion titulo="Los 120 días">
@@ -145,6 +159,13 @@ export function Progreso() {
                 valores={personas.map((p) => fmt(stats.get(p.id)!.totalFlexiones))}
                 destacada
               />
+              <Fila
+                etiqueta="⭐ Series extra"
+                valores={personas.map((p) => {
+                  const mias = extras.filter((e) => e.user_id === p.id)
+                  return `${mias.length} · ${fmt(mias.reduce((a, e) => a + e.reps, 0))} reps`
+                })}
+              />
             </tbody>
           </table>
         </div>
@@ -196,6 +217,10 @@ export function Progreso() {
           )}
           <RegistrarPeso uid={uid} onGuardado={recargar} />
         </div>
+      </Seccion>
+
+      <Seccion titulo="Antes y después">
+        <FotosAntesDespues uid={uid} personas={personas.map((p) => ({ id: p.id, nombre: p.nombre, color: color(p) }))} />
       </Seccion>
     </Pantalla>
   )

@@ -35,6 +35,48 @@ export const planConfig = {
   /** Comodines para marcar el día de ayer en todo el reto */
   comodines: 3,
 
+  /** Hucha del viaje: euros por día fallado si no se ha cambiado en Perfil */
+  hucha: { eurosPorFalloDefecto: 2 },
+
+  /** Descanso entre series (segundos). Se puede ajustar en el temporizador. */
+  descanso: { segundos: 90, minimo: 15, maximo: 300, paso: 15 },
+
+  /**
+   * Variantes que se desbloquean al llegar a un máximo en un test.
+   * Una vez desbloqueadas, salen en Hoy como serie extra opcional
+   * (no cuenta para completar el día). Reps = máximo actual × porcentaje.
+   */
+  variantes: [
+    {
+      codigo: 'diamante',
+      nombre: 'Diamante 💎',
+      desbloqueo: 25,
+      porcentaje: 0.3,
+      como: 'Manos juntas bajo el pecho, índices y pulgares formando un diamante.',
+    },
+    {
+      codigo: 'declinadas',
+      nombre: 'Declinadas 🪑',
+      desbloqueo: 35,
+      porcentaje: 0.35,
+      como: 'Pies sobre una silla o el sofá, manos en el suelo.',
+    },
+    {
+      codigo: 'arquero',
+      nombre: 'Arquero 🏹',
+      desbloqueo: 45,
+      porcentaje: 0.15,
+      como: 'Manos muy abiertas; bajas hacia un lado con el otro brazo estirado. Cuenta cada lado.',
+    },
+    {
+      codigo: 'palmada',
+      nombre: 'Con palmada 👏',
+      desbloqueo: 55,
+      porcentaje: 0.15,
+      como: 'Empuja fuerte, despega las manos y da una palmada antes de caer.',
+    },
+  ],
+
   /** Lista de minicastigos que puede elegir el otro */
   minicastigos: [
     '20 sentadillas',

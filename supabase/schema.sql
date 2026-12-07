@@ -313,3 +313,103 @@ begin
     end if;
   end loop;
 end $$;
+
+-- =====================================================================
+-- Mejoras: hucha del viaje, series extra (variantes) y fotos antes/después
+-- =====================================================================
+
+-- ---------- Hucha: euros por cada día fallado ----------
+alter table public.reto add column if not exists euros_por_fallo numeric(6,2) not null default 2
+  check (euros_por_fallo between 0 and 1000);
+
+-- ---------- Series extra opcionales (variantes desbloqueadas) ----------
+create table if not exists public.extras (
+  user_id     uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  dia         int  not null check (dia between 1 and 120),
+  variante    text not null,
+  reps        int  not null check (reps between 1 and 500),
+  created_at  timestamptz not null default now(),
+  primary key (user_id, dia, variante)
+);
+alter table public.extras enable row level security;
+drop policy if exists "leer_extras" on public.extras;
+create policy "leer_extras" on public.extras for select to authenticated using (true);
+drop policy if exists "hacer_extra" on public.extras;
+create policy "hacer_extra" on public.extras for insert to authenticated
+  with check (user_id = auth.uid() and dia = public.dia_actual());
+drop policy if exists "deshacer_extra" on public.extras;
+create policy "deshacer_extra" on public.extras for delete to authenticated
+  using (user_id = auth.uid() and dia = public.dia_actual());
+
+create or replace function public.feed_extra()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from actividad where user_id = new.user_id and dia = new.dia and tipo = 'extra'
+                 and texto like '%' || new.variante || '%') then
+    insert into actividad (user_id, tipo, dia, texto)
+    values (new.user_id, 'extra', new.dia,
+            nombre_de(new.user_id) || ' ha hecho una serie extra: ' || new.reps || ' ' ||
+            case new.variante
+              when 'diamante'   then 'diamante 💎'
+              when 'declinadas' then 'declinadas 🪑'
+              when 'arquero'    then 'arquero 🏹'
+              when 'palmada'    then 'con palmada 👏'
+              else new.variante
+            end || ' ⭐');
+  end if;
+  return new;
+end $$;
+drop trigger if exists trg_feed_extra on public.extras;
+create trigger trg_feed_extra after insert on public.extras
+  for each row execute function public.feed_extra();
+
+-- ---------- Fotos antes / después (Storage privado, solo vosotros dos) ----------
+create table if not exists public.fotos (
+  user_id     uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  tipo        text not null check (tipo in ('antes', 'despues')),
+  path        text not null,
+  created_at  timestamptz not null default now(),
+  primary key (user_id, tipo)
+);
+alter table public.fotos enable row level security;
+drop policy if exists "leer_fotos" on public.fotos;
+create policy "leer_fotos" on public.fotos for select to authenticated using (true);
+drop policy if exists "subir_foto" on public.fotos;
+create policy "subir_foto" on public.fotos for insert to authenticated with check (user_id = auth.uid());
+drop policy if exists "cambiar_foto" on public.fotos;
+create policy "cambiar_foto" on public.fotos for update to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists "borrar_foto" on public.fotos;
+create policy "borrar_foto" on public.fotos for delete to authenticated using (user_id = auth.uid());
+
+create or replace function public.feed_foto()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    insert into actividad (user_id, tipo, texto)
+    values (new.user_id, 'foto', nombre_de(new.user_id) || ' ha subido su foto del '
+            || case new.tipo when 'antes' then 'antes' else 'después' end || ' 📸');
+  end if;
+  return new;
+end $$;
+drop trigger if exists trg_feed_foto on public.fotos;
+create trigger trg_feed_foto after insert on public.fotos
+  for each row execute function public.feed_foto();
+
+-- Bucket privado: cada uno sube a su carpeta (<su id>/...), los dos pueden ver
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('fotos', 'fotos', false, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do nothing;
+
+drop policy if exists "fotos_leer" on storage.objects;
+create policy "fotos_leer" on storage.objects for select to authenticated
+  using (bucket_id = 'fotos');
+drop policy if exists "fotos_subir" on storage.objects;
+create policy "fotos_subir" on storage.objects for insert to authenticated
+  with check (bucket_id = 'fotos' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists "fotos_cambiar" on storage.objects;
+create policy "fotos_cambiar" on storage.objects for update to authenticated
+  using (bucket_id = 'fotos' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists "fotos_borrar" on storage.objects;
+create policy "fotos_borrar" on storage.objects for delete to authenticated
+  using (bucket_id = 'fotos' and (storage.foldername(name))[1] = auth.uid()::text);

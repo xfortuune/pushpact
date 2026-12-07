@@ -15,6 +15,8 @@ import { RetestCard } from '../components/RetestCard'
 import { AmigoCard } from '../components/AmigoCard'
 import { MiCastigo } from '../components/MiCastigo'
 import { useAmigo } from '../hooks/useAmigo'
+import { Descanso, desbloquearAudio } from '../components/Descanso'
+import { SeriesExtra } from '../components/SeriesExtra'
 import type { DailySet } from '../lib/types'
 
 export function Hoy() {
@@ -50,6 +52,15 @@ function DiaActivo({ dia }: { dia: number }) {
   const a = useAmigo(dia)
   const [editando, setEditando] = useState<DailySet | null>(null)
   const [verAyer, setVerAyer] = useState(false)
+  const [descansoDesde, setDescansoDesde] = useState<number | null>(null)
+
+  /** Al marcar una serie de hoy (y quedar más por hacer) empieza el descanso */
+  function empezarDescanso(s: DailySet) {
+    if (s.dia !== dia || s.completada) return
+    if (!d.hoy.some((x) => x.numero_serie !== s.numero_serie && !x.completada)) return
+    desbloquearAudio()
+    setDescansoDesde(Date.now())
+  }
 
   const esTest = esDiaTest(dia)
   const testHecho = tests.some((t) => t.dia === dia)
@@ -134,7 +145,10 @@ function DiaActivo({ dia }: { dia: number }) {
                 key={s.numero_serie}
                 serie={s}
                 numero={i + 1}
-                onToggle={() => void d.alternar(s)}
+                onToggle={() => {
+                  empezarDescanso(s)
+                  void d.alternar(s)
+                }}
                 onEditar={() => setEditando(s)}
               />
             ))}
@@ -148,6 +162,8 @@ function DiaActivo({ dia }: { dia: number }) {
           <div className="text-sm font-semibold">Mañana más. Faltan {planConfig.totalDias - dia} días.</div>
         </div>
       )}
+
+      {!d.cargando && <SeriesExtra dia={dia} />}
 
       {/* El día del amigo, en directo */}
       <AmigoCard
@@ -195,10 +211,15 @@ function DiaActivo({ dia }: { dia: number }) {
           serie={editando}
           onCerrar={() => setEditando(null)}
           onGuardar={(reps) => {
+            empezarDescanso(editando)
             void d.ponerReps(editando, reps)
             setEditando(null)
           }}
         />
+      )}
+
+      {descansoDesde != null && (
+        <Descanso key={descansoDesde} inicio={descansoDesde} onCerrar={() => setDescansoDesde(null)} />
       )}
     </Pantalla>
   )

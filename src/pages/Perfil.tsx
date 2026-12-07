@@ -4,6 +4,7 @@ import { sb } from '../lib/supabase'
 import { diaDelReto, fechaFin, formatoLargo } from '../lib/dates'
 import { Pantalla } from '../components/Pantalla'
 import { InstalarApp } from '../components/InstalarApp'
+import { planConfig } from '../config/planConfig'
 
 export function Perfil() {
   const { profile, tests, reto, session, recargar, salir } = useAuth()
@@ -11,6 +12,7 @@ export function Perfil() {
   const [inicio, setInicio] = useState(reto?.fecha_inicio ?? '')
   const [viaje, setViaje] = useState(reto?.fecha_viaje ?? '')
   const [destino, setDestino] = useState(reto?.destino ?? '')
+  const [euros, setEuros] = useState(String(reto?.euros_por_fallo ?? planConfig.hucha.eurosPorFalloDefecto))
   const [msg, setMsg] = useState('')
 
   if (!profile || !reto) return null
@@ -26,7 +28,12 @@ export function Perfil() {
   async function guardarReto() {
     const { error } = await sb()
       .from('reto')
-      .update({ fecha_inicio: inicio, fecha_viaje: viaje || null, destino: destino.trim() || null })
+      .update({
+        fecha_inicio: inicio,
+        fecha_viaje: viaje || null,
+        destino: destino.trim() || null,
+        euros_por_fallo: Math.max(0, Number(euros.replace(',', '.')) || 0),
+      })
       .eq('id', 1)
     setMsg(error ? error.message : 'Reto guardado ✅')
     await recargar()
@@ -60,6 +67,17 @@ export function Perfil() {
         </Campo>
         <Campo label="Destino">
           <input className="input" value={destino} placeholder="¿A dónde vais?" onChange={(e) => setDestino(e.target.value)} />
+        </Campo>
+        <Campo label="🐷 Hucha: euros por día fallado">
+          <div className="relative">
+            <input
+              className="input"
+              inputMode="decimal"
+              value={euros}
+              onChange={(e) => setEuros(e.target.value.replace(/[^\d.,]/g, ''))}
+            />
+            <span className="absolute right-5 top-1/2 -translate-y-1/2 text-zinc-500">€</span>
+          </div>
         </Campo>
         {empezado && inicio !== reto.fecha_inicio && (
           <p className="text-sm text-orange">⚠️ El reto ya ha empezado: cambiar la fecha de inicio mueve todos los días.</p>

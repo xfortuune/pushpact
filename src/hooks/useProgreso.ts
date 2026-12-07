@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { sb } from '../lib/supabase'
 import { todasLasSeries } from '../lib/datos'
-import type { DailySet, Profile, Test } from '../lib/types'
+import type { DailySet, Extra, Profile, Test } from '../lib/types'
 
 export interface Peso {
   user_id: string
@@ -22,18 +22,21 @@ export function useProgreso() {
   const [tests, setTests] = useState<Test[]>([])
   const [pesos, setPesos] = useState<Peso[]>([])
   const [ganadas, setGanadas] = useState<InsigniaGanada[]>([])
+  const [extras, setExtras] = useState<Pick<Extra, 'user_id' | 'reps'>[]>([])
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
 
   const cargar = useCallback(async () => {
     try {
-      const [p, s, t, w, i] = await Promise.all([
+      const [p, s, t, w, i, e] = await Promise.all([
         sb().from('profiles').select('*').order('created_at'),
         todasLasSeries(),
         sb().from('tests').select('*').order('dia'),
         sb().from('weights').select('*').order('fecha'),
         sb().from('insignias').select('*'),
+        sb().from('extras').select('user_id, reps'),
       ])
+      setExtras((e.data as Pick<Extra, 'user_id' | 'reps'>[]) ?? [])
       setGanadas((i.data as InsigniaGanada[]) ?? [])
       setPerfiles((p.data as Profile[]) ?? [])
       setSeries(s)
@@ -54,5 +57,5 @@ export function useProgreso() {
     return () => document.removeEventListener('visibilitychange', alVolver)
   }, [cargar])
 
-  return { cargando, error, perfiles, series, tests, pesos, ganadas, recargar: cargar }
+  return { cargando, error, perfiles, series, tests, pesos, ganadas, extras, recargar: cargar }
 }

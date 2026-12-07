@@ -3,6 +3,22 @@ export interface Reto {
   fecha_inicio: string
   fecha_viaje: string | null
   destino: string | null
+  euros_por_fallo: number | null
+}
+
+export interface Extra {
+  user_id: string
+  dia: number
+  variante: string
+  reps: number
+  created_at: string
+}
+
+export interface Foto {
+  user_id: string
+  tipo: 'antes' | 'despues'
+  path: string
+  created_at: string
 }
 
 export interface Profile {

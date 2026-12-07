@@ -9,7 +9,13 @@ import { EstiloSelector } from '../components/EstiloSelector'
 import { planConfig, type Dificultad, type Duracion, type Estilo } from '../config/planConfig'
 
 export function Perfil() {
-  const { profile, tests, reto, session, recargar, salir } = useAuth()
+  const { reto } = useAuth()
+  // key: al cambiar de partida, el formulario se rellena con la nueva
+  return <PerfilPartida key={reto?.id} />
+}
+
+function PerfilPartida() {
+  const { profile, tests, reto, retos, session, recargar, salir } = useAuth()
   const [nombre, setNombre] = useState(profile?.nombre ?? '')
   const [inicio, setInicio] = useState(reto?.fecha_inicio ?? '')
   const [duracion, setDuracion] = useState<Duracion>(reto?.duracion ?? 60)
@@ -76,7 +82,7 @@ export function Perfil() {
         {coop && <p className="text-sm text-zinc-500">Es solo tuyo: cada uno elige el suyo.</p>}
       </Bloque>
 
-      <Bloque titulo={coop ? 'Tu camino (compartido)' : 'Tu camino'}>
+      <Bloque titulo={`Partida ${reto.ranura} · ${coop ? 'camino compartido' : 'tu camino'}`}>
         <p className="text-sm text-zinc-400">
           {coop ? `🤝 Cooperativo · ${reto.jugadores} personas` : '🧍 Solo'} · código <span className="font-mono text-zinc-200">{reto.codigo}</span>
         </p>
@@ -140,7 +146,14 @@ export function Perfil() {
 
       {msg && <p className="mt-4 text-center text-sm text-zinc-400">{msg}</p>}
 
-      <SalirDelReto coop={coop} jugadores={reto.jugadores} ultimoMax={ultimoMax} onSalido={recargar} />
+      <SalirDelReto
+        retoId={reto.id}
+        ranura={reto.ranura}
+        coop={coop}
+        jugadores={reto.jugadores}
+        quedan={retos.length - 1}
+        onSalido={recargar}
+      />
 
       <p className="mt-8 text-center text-xs text-zinc-600">{session?.user.email}</p>
       <button className="btn-ghost mt-2 w-full" onClick={() => void salir()}>
@@ -216,16 +229,22 @@ function Grupo({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-/** Dejar el reto actual para crear otro o unirse a uno con código (con confirmación) */
+
+/** Borrar la partida que estás viendo (con confirmación); el entreno y los tests se quedan */
 function SalirDelReto({
+  retoId,
+  ranura,
   coop,
   jugadores,
-  ultimoMax,
+  quedan,
   onSalido,
 }: {
+  retoId: string
+  ranura: number
   coop: boolean
   jugadores: number
-  ultimoMax: number | undefined
+  /** Partidas que te quedan después de borrar esta */
+  quedan: number
   onSalido: () => Promise<void>
 }) {
   const [abierto, setAbierto] = useState(false)
@@ -235,42 +254,41 @@ function SalirDelReto({
   async function salir() {
     setSaliendo(true)
     setError('')
-    const { error } = await sb().rpc('salir_del_reto')
+    const { error } = await sb().rpc('salir_del_reto', { p_reto: retoId })
     if (error) {
       setError(error.message)
       setSaliendo(false)
       return
     }
-    await onSalido() // sin reto → se abre la configuración del camino
+    await onSalido() // pasa a otra partida, o a crear una si no queda ninguna
   }
 
   if (!abierto) {
     return (
-      <Bloque titulo="Cambiar de reto">
+      <Bloque titulo={`Borrar la partida ${ranura}`}>
         <p className="text-sm text-zinc-500">
-          ¿Quieres hacerlo con más gente o empezar otro camino? Sal de este reto y crea uno nuevo o únete con un código.
+          ¿Ya no quieres seguir esta partida? Bórrala y deja la ranura libre para otra. Para tener otra partida a la vez no
+          hace falta borrar nada: usa una ranura libre de arriba.
         </p>
         <button
           className="w-full rounded-2xl border border-red-500/40 px-4 py-3 font-semibold text-red-300 active:scale-[0.98]"
           onClick={() => setAbierto(true)}
         >
-          🚪 Salir de este reto
+          🗑️ Borrar la partida {ranura}
         </button>
       </Bloque>
     )
   }
 
   return (
-    <Bloque titulo="Cambiar de reto">
+    <Bloque titulo={`Borrar la partida ${ranura}`}>
       <div className="rounded-2xl border-2 border-red-500/60 bg-red-500/10 p-4 text-sm">
         <p className="font-semibold text-red-200">¿Seguro? Esto no se puede deshacer.</p>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-zinc-300">
-          <li>Se borran tus series, rachas, comodines, castigos, series extra e insignias de este reto.</li>
-          <li>
-            Tu último máximo{ultimoMax ? ` (${ultimoMax})` : ''} se guarda como test inicial del siguiente reto.
-          </li>
-          <li>Tu peso y tus fotos antes/después se quedan.</li>
-          {coop && jugadores > 1 && <li>Tus compañeros siguen con el reto sin ti.</li>}
+          <li>Se borran los comodines, castigos e insignias de esta partida.</li>
+          <li>Tus entrenos, tu máximo, tu peso y tus fotos son tuyos y se quedan (y siguen contando en tus otras partidas).</li>
+          {coop && jugadores > 1 && <li>Tus compañeros siguen con la partida sin ti.</li>}
+          {quedan === 0 && <li>Es tu única partida: después podrás crear otra o unirte con un código.</li>}
         </ul>
         <div className="mt-4 flex gap-2">
           <button className="btn-ghost flex-1" disabled={saliendo} onClick={() => setAbierto(false)}>
@@ -281,7 +299,7 @@ function SalirDelReto({
             disabled={saliendo}
             onClick={() => void salir()}
           >
-            {saliendo ? 'Saliendo…' : 'Sí, salir'}
+            {saliendo ? 'Borrando…' : 'Sí, borrar'}
           </button>
         </div>
         {error && <p className="mt-2 text-red-400">{error}</p>}

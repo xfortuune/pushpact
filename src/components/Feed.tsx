@@ -6,7 +6,7 @@ interface Actividad {
   id: number
   user_id: string
   tipo: string
-  dia: number | null
+  reto_id: string | null
   texto: string
   created_at: string
 }
@@ -23,18 +23,26 @@ function haceCuanto(iso: string): string {
   return d === 1 ? 'ayer' : `hace ${d} días`
 }
 
-/** Feed de actividad de los dos, en tiempo real */
+/** Feed de actividad de la gente de esta partida, en tiempo real */
 export function Feed() {
-  const { session } = useAuth()
+  const { session, reto } = useAuth()
   const uid = session!.user.id
+  const retoId = reto?.id ?? ''
   const [items, setItems] = useState<Actividad[]>([])
   const [, setTick] = useState(0)
 
   useEffect(() => {
+    // Solo la gente de esta partida, y lo de partida solo si es de esta
+    let miembros: string[] = []
+    const valeAqui = (a: Actividad) => miembros.includes(a.user_id) && (!a.reto_id || a.reto_id === retoId)
     const cargar = async () => {
+      const { data: m } = await sb().from('partidas').select('user_id').eq('reto_id', retoId)
+      miembros = ((m as { user_id: string }[]) ?? []).map((x) => x.user_id)
       const { data } = await sb()
         .from('actividad')
         .select('*')
+        .in('user_id', miembros)
+        .or(`reto_id.is.null,reto_id.eq.${retoId}`)
         .order('created_at', { ascending: false })
         .limit(LIMITE)
       setItems((data as Actividad[]) ?? [])
@@ -43,9 +51,10 @@ export function Feed() {
 
     const canal = sb()
       .channel(`feed-${Math.random().toString(36).slice(2)}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'actividad' }, (p) =>
-        setItems((l) => [p.new as Actividad, ...l.filter((x) => x.id !== (p.new as Actividad).id)].slice(0, LIMITE)),
-      )
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'actividad' }, (p) => {
+        const a = p.new as Actividad
+        if (valeAqui(a)) setItems((l) => [a, ...l.filter((x) => x.id !== a.id)].slice(0, LIMITE))
+      })
       .subscribe()
 
     // Refresca los "hace X min" y recarga al volver a la app
@@ -57,7 +66,7 @@ export function Feed() {
       document.removeEventListener('visibilitychange', alVolver)
       void sb().removeChannel(canal)
     }
-  }, [])
+  }, [retoId])
 
   return (
     <section className="mt-10">

@@ -12,7 +12,7 @@ import { InsigniasGrid } from '../components/InsigniasGrid'
 import { Hucha } from '../components/Hucha'
 import { FotosAntesDespues } from '../components/FotosAntesDespues'
 import { RoadmapGrupo } from '../components/RoadmapGrupo'
-import type { Profile } from '../lib/types'
+import type { Profile, Test } from '../lib/types'
 
 /** Colores de cada persona en las gráficas (tú siempre el primero) */
 const COLORES = ['#7fab18', '#3d96dd', '#e8833a', '#b678e0']
@@ -65,7 +65,7 @@ export function Progreso() {
   const seriesMax: Serie[] = personas.map((p) => ({
     nombre: p.nombre,
     color: color(p),
-    puntos: tests.filter((t) => t.user_id === p.id).map((t) => ({ x: t.dia, y: t.max_reps })),
+    puntos: puntosMax(tests.filter((t) => t.user_id === p.id && t.dia <= reto.duracion)),
   }))
   const seriesPeso: Serie[] = personas.map((p) => ({
     nombre: p.nombre,
@@ -402,4 +402,10 @@ function RegistrarPeso({ uid, onGuardado }: { uid: string; onGuardado: () => Pro
       {msg && <p className="mt-2 text-sm text-zinc-400">{msg}</p>}
     </div>
   )
+}
+
+/** Puntos de la gráfica del máximo: el último test de antes de empezar cuenta como "Inicio" (día 0) */
+function puntosMax(tests: Test[]) {
+  const antes = tests.filter((t) => t.dia <= 0).at(-1)
+  return [...(antes ? [{ x: 0, y: antes.max_reps }] : []), ...tests.filter((t) => t.dia > 0).map((t) => ({ x: t.dia, y: t.max_reps }))]
 }

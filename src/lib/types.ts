@@ -2,6 +2,8 @@ import type { Dificultad, Duracion, Estilo, Modo } from '../config/planConfig'
 
 export interface Reto {
   id: string
+  /** Ranura (1..3) de esta partida en MI lista */
+  ranura: number
   /** Código de 6 letras para invitar al compañero (modo cooperativo) */
   codigo: string
   creado_por: string
@@ -18,7 +20,7 @@ export interface Reto {
 
 export interface Extra {
   user_id: string
-  dia: number
+  fecha: string
   variante: string
   reps: number
   created_at: string
@@ -36,7 +38,6 @@ export interface Profile {
   nombre: string
   avatar_url: string | null
   peso_inicial: number | null
-  reto_id: string | null
   estilo: Estilo
   created_at: string
 }
@@ -44,6 +45,8 @@ export interface Profile {
 export interface Test {
   id: number
   user_id: string
+  fecha: string
+  /** Día de la partida que estás viendo (se calcula; el primer test de cada uno cuenta como día 0 o antes) */
   dia: number
   max_reps: number
   created_at: string
@@ -51,6 +54,7 @@ export interface Test {
 
 export interface Castigo {
   id: number
+  reto_id: string
   user_id: string
   dia: number
   elegido_por: string
@@ -61,6 +65,8 @@ export interface Castigo {
 
 export interface DailySet {
   user_id: string
+  fecha: string
+  /** Día de la partida que estás viendo (se calcula a partir de la fecha) */
   dia: number
   numero_serie: number
   reps_objetivo: number
@@ -68,4 +74,11 @@ export interface DailySet {
   completada: boolean
   es_castigo: boolean
   updated_at: string
+}
+
+/** Una partida: un reto en una de tus 3 ranuras */
+export interface Partida {
+  user_id: string
+  reto_id: string
+  ranura: number
 }

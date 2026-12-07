@@ -4,8 +4,8 @@ import { useAuth } from './useAuth'
 import { todasLasSeries, EVENTO_PROGRESO } from '../lib/datos'
 import { calcularEstadisticas } from '../lib/stats'
 import { diaDelReto } from '../lib/dates'
+import { conDia, diaDeFecha, testsConDia, type TestBD } from '../lib/partidas'
 import { insignias, type Insignia } from '../config/insignias'
-import type { Test } from '../lib/types'
 
 export interface Cheer {
   id: number
@@ -77,19 +77,24 @@ export function useRevisarInsignias() {
     try {
       const [series, tests, ya] = await Promise.all([
         todasLasSeries(uid),
-        sb().from('tests').select('*').eq('user_id', uid).order('dia'),
-        sb().from('insignias').select('codigo').eq('user_id', uid),
+        sb().from('tests').select('*').eq('user_id', uid).order('fecha'),
+        sb().from('insignias').select('codigo').eq('user_id', uid).eq('reto_id', reto.id),
       ])
       const tengo = new Set(((ya.data as { codigo: string }[]) ?? []).map((x) => x.codigo))
-      const stats = calcularEstadisticas(series, diaDelReto(reto.fecha_inicio), reto.duracion)
-      const ctx = { stats, tests: (tests.data as Test[]) ?? [] }
+      // Las insignias son de cada partida: solo cuenta lo que cae dentro de ella
+      const dentro = series.filter((s) => {
+        const d = diaDeFecha(reto.fecha_inicio, s.fecha)
+        return d >= 1 && d <= reto.duracion
+      })
+      const stats = calcularEstadisticas(conDia(dentro, reto.fecha_inicio), diaDelReto(reto.fecha_inicio), reto.duracion)
+      const ctx = { stats, tests: testsConDia((tests.data as TestBD[]) ?? [], reto.fecha_inicio) }
       const ganadas = insignias.filter((i) => !tengo.has(i.codigo) && i.conseguida(ctx))
       if (ganadas.length === 0) return
       const { error } = await sb()
         .from('insignias')
         .upsert(
-          ganadas.map((i) => ({ user_id: uid, codigo: i.codigo })),
-          { onConflict: 'user_id,codigo', ignoreDuplicates: true },
+          ganadas.map((i) => ({ user_id: uid, reto_id: reto.id, codigo: i.codigo })),
+          { onConflict: 'user_id,reto_id,codigo', ignoreDuplicates: true },
         )
       if (!error) setNuevas((l) => [...l, ...ganadas])
     } catch {

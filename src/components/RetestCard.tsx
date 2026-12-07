@@ -3,6 +3,7 @@ import { sb } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { maxParaDia } from '../lib/plan'
 import { avisarProgreso } from '../lib/datos'
+import { hoyISO } from '../lib/dates'
 import { Stepper } from './Stepper'
 
 /** Tarjeta del re-test (días 15, 30 … 120): guarda el nuevo máximo y el plan se recalcula */
@@ -19,7 +20,7 @@ export function RetestCard({ dia }: { dia: number }) {
     setError('')
     const { error } = await sb()
       .from('tests')
-      .upsert({ user_id: session!.user.id, dia, max_reps: max }, { onConflict: 'user_id,dia' })
+      .upsert({ user_id: session!.user.id, fecha: hoyISO(), max_reps: max }, { onConflict: 'user_id,fecha' })
     setGuardando(false)
     if (error) setError(error.message)
     else {
@@ -37,7 +38,7 @@ export function RetestCard({ dia }: { dia: number }) {
         <div className={diff >= 0 ? 'text-lime' : 'text-zinc-400'}>
           {diff > 0 ? `+${diff} respecto a tu máximo anterior 📈` : diff === 0 ? 'Igual que antes' : `${diff} respecto al anterior`}
         </div>
-        <p className="mt-2 text-sm text-zinc-500">Tu plan desde mañana se calcula con este máximo.</p>
+        <p className="mt-2 text-sm text-zinc-500">Desde mañana, el plan de todas tus partidas se calcula con este máximo.</p>
       </div>
     )
   }

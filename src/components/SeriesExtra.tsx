@@ -3,6 +3,7 @@ import { sb } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { planConfig } from '../config/planConfig'
 import { avisarProgreso } from '../lib/datos'
+import { fechaDeDia } from '../lib/dates'
 import type { Extra } from '../lib/types'
 
 type Variante = (typeof planConfig.variantes)[number]
@@ -20,7 +21,8 @@ export function maxActual(tests: { dia: number; max_reps: number }[]): number {
  * Se desbloquean al llegar a cierto máximo en un test. No cuentan para completar el día.
  */
 export function SeriesExtra({ dia }: { dia: number }) {
-  const { session, tests } = useAuth()
+  const { session, tests, reto } = useAuth()
+  const fecha = fechaDeDia(reto?.fecha_inicio ?? '2000-01-01', dia)
   const uid = session!.user.id
   const [hechas, setHechas] = useState<Record<string, number>>({})
   const [error, setError] = useState('')
@@ -35,9 +37,9 @@ export function SeriesExtra({ dia }: { dia: number }) {
       .from('extras')
       .select('*')
       .eq('user_id', uid)
-      .eq('dia', dia)
+      .eq('fecha', fecha)
       .then(({ data }) => setHechas(Object.fromEntries(((data as Extra[]) ?? []).map((e) => [e.variante, e.reps]))))
-  }, [uid, dia])
+  }, [uid, fecha])
 
   async function alternar(v: Variante) {
     setError('')
@@ -51,8 +53,8 @@ export function SeriesExtra({ dia }: { dia: number }) {
       return n
     })
     const { error } = ya
-      ? await sb().from('extras').delete().eq('user_id', uid).eq('dia', dia).eq('variante', v.codigo)
-      : await sb().from('extras').insert({ user_id: uid, dia, variante: v.codigo, reps })
+      ? await sb().from('extras').delete().eq('user_id', uid).eq('fecha', fecha).eq('variante', v.codigo)
+      : await sb().from('extras').insert({ user_id: uid, fecha, variante: v.codigo, reps })
     if (error) {
       setHechas((h) => {
         const n = { ...h }

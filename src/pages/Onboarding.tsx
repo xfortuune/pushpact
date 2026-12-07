@@ -41,9 +41,11 @@ function proximoLunes(): string {
  * En cooperativo, el segundo se une con el código de 6 letras y usa el mismo camino.
  */
 export function Onboarding() {
-  const { session, profile, tests, reto, recargar } = useAuth()
+  const { session, profile, testsBD, retos, creandoPartida, setCreandoPartida, elegirPartida, recargar } = useAuth()
+  // Ya tiene partida pero le falta el test (se cortó a medias)
+  const reto = creandoPartida ? null : (retos[0] ?? null)
   const uid = session!.user.id
-  const testHecho = tests.some((t) => t.dia === 0)
+  const testHecho = testsBD.length > 0
 
   // Si ya tiene reto (se cortó a medias), solo falta el test
   const [paso, setPaso] = useState<Paso>(profile ? (reto ? 'test' : 'modo') : 'nombre')
@@ -58,7 +60,7 @@ export function Onboarding() {
   const [jugadores, setJugadores] = useState(2)
   const [estilo, setEstilo] = useState<Estilo>(profile?.estilo ?? 'series')
   const [inicio, setInicio] = useState(hoyISO())
-  const [max, setMax] = useState(tests.find((t) => t.dia === 0)?.max_reps ?? 15)
+  const [max, setMax] = useState(testsBD.at(-1)?.max_reps ?? 15)
   const [peso, setPeso] = useState('')
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState('')
@@ -123,14 +125,17 @@ export function Onboarding() {
       if (r.error) throw r.error
 
       if (!testHecho) {
-        const t = await sb().from('tests').upsert({ user_id: uid, dia: 0, max_reps: max }, { onConflict: 'user_id,dia' })
+        const t = await sb().from('tests').upsert({ user_id: uid, max_reps: max }, { onConflict: 'user_id,fecha' })
         if (t.error) throw t.error
       }
       if (pesoNum) {
         const w = await sb().from('weights').upsert({ user_id: uid, fecha: hoyISO(), peso: pesoNum })
         if (w.error) throw w.error
       }
+      const nuevo = (r as { data?: { id?: string } | null }).data
+      if (nuevo?.id) elegirPartida(nuevo.id)
       await recargar()
+      setCreandoPartida(false)
     } catch (e) {
       setError(traducir(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e)))
       setCargando(false)
@@ -146,6 +151,10 @@ export function Onboarding() {
         {historial.length > 0 ? (
           <button className="-ml-2 px-2 py-1 text-2xl text-zinc-400" onClick={atras} aria-label="Atrás">
             ←
+          </button>
+        ) : creandoPartida ? (
+          <button className="-ml-2 px-2 py-1 font-semibold text-zinc-400" onClick={() => setCreandoPartida(false)}>
+            ✕ Cancelar
           </button>
         ) : (
           <Logo small />
@@ -170,7 +179,14 @@ export function Onboarding() {
       )}
 
       {paso === 'modo' && (
-        <Seccion titulo="Elige tu camino" sub="¿Cómo quieres hacer el reto?">
+        <Seccion
+          titulo={creandoPartida ? `Partida nueva` : 'Elige tu camino'}
+          sub={
+            creandoPartida
+              ? 'Lo que entrenes cada día cuenta en todas tus partidas.'
+              : '¿Cómo quieres hacer el reto?'
+          }
+        >
           <Opcion
             emoji="🧍"
             titulo="Solo"
@@ -482,7 +498,8 @@ function Seccion({ titulo, sub, children }: { titulo: string; sub: string; child
 }
 
 function traducir(msg: string): string {
-  if (/ya estás en un reto/i.test(msg)) return 'Ya estás en un reto. Recarga la app.'
+  if (/ya estás en ese reto/i.test(msg)) return 'Ya estás en ese reto.'
+  if (/3 partidas/i.test(msg)) return 'Ya tienes 3 partidas: borra una en Perfil para crear otra.'
   if (/código no válido/i.test(msg)) return 'Ese código no existe.'
   if (/completo/i.test(msg)) return 'Ese reto ya está completo.'
   if (/ya ha empezado/i.test(msg)) return 'Ese reto ya ha empezado.'

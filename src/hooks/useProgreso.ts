@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { sb } from '../lib/supabase'
 import { todasLasSeries } from '../lib/datos'
+import { conDia, diaDeFecha, testsConDia, type TestBD } from '../lib/partidas'
+import { useAuth } from './useAuth'
 import type { DailySet, Extra, Profile, Test } from '../lib/types'
 
 export interface Peso {
@@ -15,8 +17,12 @@ export interface InsigniaGanada {
   conseguida_at: string
 }
 
-/** Todos los datos de los dos para la pantalla Progreso */
+/** Todos los datos de la gente de la partida que estás viendo, para la pantalla Progreso */
 export function useProgreso() {
+  const { reto } = useAuth()
+  const retoId = reto?.id ?? ''
+  const inicio = reto?.fecha_inicio ?? '2000-01-01'
+  const duracion = reto?.duracion ?? 0
   const [perfiles, setPerfiles] = useState<Profile[]>([])
   const [series, setSeries] = useState<DailySet[]>([])
   const [tests, setTests] = useState<Test[]>([])
@@ -27,20 +33,28 @@ export function useProgreso() {
   const [error, setError] = useState('')
 
   const cargar = useCallback(async () => {
+    if (!retoId) return
     try {
+      const { data: m } = await sb().from('partidas').select('user_id').eq('reto_id', retoId)
+      const ids = ((m as { user_id: string }[]) ?? []).map((x) => x.user_id)
       const [p, s, t, w, i, e] = await Promise.all([
-        sb().from('profiles').select('*').order('created_at'),
+        sb().from('profiles').select('*').in('id', ids).order('created_at'),
         todasLasSeries(),
-        sb().from('tests').select('*').order('dia'),
-        sb().from('weights').select('*').order('fecha'),
-        sb().from('insignias').select('*'),
-        sb().from('extras').select('user_id, reps'),
+        sb().from('tests').select('*').in('user_id', ids).order('fecha'),
+        sb().from('weights').select('*').in('user_id', ids).order('fecha'),
+        sb().from('insignias').select('*').eq('reto_id', retoId),
+        sb().from('extras').select('user_id, reps, fecha').in('user_id', ids),
       ])
-      setExtras((e.data as Pick<Extra, 'user_id' | 'reps'>[]) ?? [])
+      // Solo lo que cae dentro de esta partida
+      const dentro = (f: string) => {
+        const d = diaDeFecha(inicio, f)
+        return d >= 1 && d <= duracion
+      }
+      setExtras(((e.data as Pick<Extra, 'user_id' | 'reps' | 'fecha'>[]) ?? []).filter((x) => dentro(x.fecha)))
       setGanadas((i.data as InsigniaGanada[]) ?? [])
       setPerfiles((p.data as Profile[]) ?? [])
-      setSeries(s)
-      setTests((t.data as Test[]) ?? [])
+      setSeries(conDia(s.filter((x) => ids.includes(x.user_id) && dentro(x.fecha)), inicio))
+      setTests(testsConDia((t.data as TestBD[]) ?? [], inicio))
       setPesos(((w.data as Peso[]) ?? []).map((x) => ({ ...x, peso: Number(x.peso) })))
       setError('')
     } catch (e) {
@@ -48,9 +62,10 @@ export function useProgreso() {
     } finally {
       setCargando(false)
     }
-  }, [])
+  }, [retoId, inicio, duracion])
 
   useEffect(() => {
+    setCargando(true)
     void cargar()
     const alVolver = () => document.visibilityState === 'visible' && void cargar()
     document.addEventListener('visibilitychange', alVolver)

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { sb } from '../lib/supabase'
 import { useAuth } from './useAuth'
+import { fechaDeDia } from '../lib/dates'
+import { conDia } from '../lib/partidas'
 import type { Castigo, DailySet, Profile } from '../lib/types'
 
 export interface Companero {
@@ -17,8 +19,12 @@ export interface Companero {
  * (La RLS ya solo deja ver a la gente de tu reto.)
  */
 export function useCompaneros(dia: number) {
-  const { session } = useAuth()
+  const { session, reto } = useAuth()
   const uid = session!.user.id
+  const retoId = reto?.id ?? ''
+  const inicio = reto?.fecha_inicio ?? '2000-01-01'
+  const fechaHoy = fechaDeDia(inicio, dia)
+  const fechaAyer = fechaDeDia(inicio, dia - 1)
   const [perfiles, setPerfiles] = useState<Profile[]>([])
   const [series, setSeries] = useState<DailySet[]>([])
   const [castigos, setCastigos] = useState<Castigo[]>([])
@@ -27,12 +33,17 @@ export function useCompaneros(dia: number) {
   const idsRef = useRef<string[]>([])
 
   const cargarPerfiles = useCallback(async () => {
-    const { data } = await sb().from('profiles').select('*').neq('id', uid).order('created_at')
+    // Los de esta partida (menos yo)
+    const { data: miembros } = await sb().from('partidas').select('user_id').eq('reto_id', retoId).neq('user_id', uid)
+    const ids = ((miembros as { user_id: string }[]) ?? []).map((m) => m.user_id)
+    const { data } = ids.length
+      ? await sb().from('profiles').select('*').in('id', ids).order('created_at')
+      : { data: [] }
     const lista = (data as Profile[]) ?? []
     setPerfiles(lista)
     idsRef.current = lista.map((p) => p.id)
     return lista
-  }, [uid])
+  }, [uid, retoId])
 
   const cargarSeries = useCallback(async () => {
     const ids = idsRef.current
@@ -45,16 +56,20 @@ export function useCompaneros(dia: number) {
       .from('daily_sets')
       .select('*')
       .in('user_id', ids)
-      .in('dia', [dia - 1, dia])
+      .in('fecha', [fechaAyer, fechaHoy])
       .order('numero_serie')
-    setSeries((data as DailySet[]) ?? [])
+    setSeries(conDia((data as Omit<DailySet, 'dia'>[]) ?? [], inicio))
     setCargando(false)
-  }, [dia])
+  }, [fechaHoy, fechaAyer, inicio])
 
   const cargarCastigos = useCallback(async () => {
-    const { data } = await sb().from('castigos').select('*').order('created_at', { ascending: false })
+    const { data } = await sb()
+      .from('castigos')
+      .select('*')
+      .eq('reto_id', retoId)
+      .order('created_at', { ascending: false })
     setCastigos((data as Castigo[]) ?? [])
-  }, [])
+  }, [retoId])
 
   useEffect(() => {
     // Nombre único: en desarrollo React monta los efectos dos veces
@@ -73,7 +88,10 @@ export function useCompaneros(dia: number) {
         if (fila.user_id === undefined || idsRef.current.includes(fila.user_id)) void cargarSeries()
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'castigos' }, () => void cargarCastigos())
-      // Si alguien se une o cambia algo de su perfil mientras miras la pantalla
+      // Si alguien se une a la partida mientras miras la pantalla
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'partidas' }, () => {
+        void cargarPerfiles().then(() => cargarSeries())
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => {
         void cargarPerfiles().then(() => cargarSeries())
       })
@@ -92,7 +110,7 @@ export function useCompaneros(dia: number) {
       document.removeEventListener('visibilitychange', alVolver)
       void sb().removeChannel(canal)
     }
-  }, [uid, dia, cargarPerfiles, cargarSeries, cargarCastigos])
+  }, [uid, dia, retoId, cargarPerfiles, cargarSeries, cargarCastigos])
 
   /** Poner un minicastigo a un compañero por el día que falló */
   const ponerCastigo = useCallback(
@@ -100,11 +118,11 @@ export function useCompaneros(dia: number) {
       setError('')
       const { error } = await sb()
         .from('castigos')
-        .insert({ user_id: userId, dia: diaFallado, elegido_por: uid, descripcion: descripcion.trim() })
+        .insert({ reto_id: retoId, user_id: userId, dia: diaFallado, elegido_por: uid, descripcion: descripcion.trim() })
       if (error) setError(error.code === '23505' ? 'Ya tiene castigo para ese día' : error.message)
       await cargarCastigos()
     },
-    [uid, cargarCastigos],
+    [uid, retoId, cargarCastigos],
   )
 
   /** Marcar como cumplido un castigo que me han puesto */

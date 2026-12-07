@@ -48,7 +48,7 @@ export function RoadmapGrupo({
       {orden.map((p, i) => {
         const suyos = tests.filter((t) => t.user_id === p.perfil.id)
         const max = maxParaDia(Math.max(dia, 1) + 1, suyos) ?? suyos[0]?.max_reps ?? null
-        const inicial = suyos.find((t) => t.dia === 0)?.max_reps
+        const inicial = suyos.filter((t) => t.dia <= 0).at(-1)?.max_reps
         const estilo = planConfig.estilos[p.perfil.estilo ?? 'series']
         const pct = Math.round((p.diasCompletados / duracion) * 100)
         const verCal = abierto === p.perfil.id

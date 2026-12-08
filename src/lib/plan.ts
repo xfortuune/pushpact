@@ -37,7 +37,7 @@ export function maxParaDia(dia: number, tests: TestRegistro[]): number | null {
 // Progresión: el máximo PREVISTO sube cada día del camino
 // ---------------------------------------------------------------------
 
-/** Multiplicador final del máximo para una dificultad y duración (p. ej. moderada 60 días → ×2,7) */
+/** Multiplicador final del máximo para una dificultad y duración (p. ej. moderada 60 días → ×3) */
 export function crecimientoFinal(dificultad: string | ConfigDificultad, duracion: number): number {
   const dif = typeof dificultad === 'string' ? configDificultad(dificultad) : dificultad
   const parte = cfg.gananciaPorDuracion[duracion as Duracion] ?? 1
@@ -135,9 +135,11 @@ export function planDelDia(
   } else {
     const c = estilo === 'reps' ? dif.pocasSeries : dif
     variantes = variantesDelDia(c.series.length, dia, duracion)
+    const t = duracion > 1 ? Math.min(1, Math.max(0, (dia - 1) / (duracion - 1))) : 1
+    const intensidad = Math.min(cfg.intensidadMax, c.intensidad + cfg.subidaIntensidad * t)
     series = c.series.map((m, i) => {
       const v = cfg.variantes.find((x) => x.codigo === variantes[i])
-      return reps(maxBase * c.intensidad * m * (v?.factorSerie ?? 1))
+      return reps(maxBase * intensidad * m * (v?.factorSerie ?? 1))
     })
   }
 

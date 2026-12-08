@@ -84,12 +84,17 @@ export const planConfig = {
 
   /**
    * Parte del crecimiento que se alcanza según la duración (un mes no da para triplicar).
-   * Ej.: moderada (×3) en 60 días → 1 + 2 × 0,85 = ×2,7.
+   * Ej.: moderada (×3) en 60 días → ×3; en 120 días → 1 + 2 × 1,4 = ×3,8.
    */
-  gananciaPorDuracion: { 30: 0.6, 60: 0.85, 90: 1, 120: 1 } as Record<Duracion, number>,
+  gananciaPorDuracion: { 30: 0.7, 60: 1, 90: 1.2, 120: 1.4 } as Record<Duracion, number>,
 
   /** Curva del máximo previsto: < 1 sube más al principio y se suaviza al final */
-  curva: 0.85,
+  curva: 0.75,
+
+  /** Las series se acercan a tu máximo a medida que avanzas: + esto a la intensidad al final del camino */
+  subidaIntensidad: 0.1,
+  /** Tope de intensidad (parte del máximo previsto de ese día) */
+  intensidadMax: 0.95,
 
   /**
    * Re-test por debajo de lo previsto: el plan baja solo esta parte de la diferencia

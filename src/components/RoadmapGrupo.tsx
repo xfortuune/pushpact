@@ -128,6 +128,8 @@ export function RoadmapGrupo({
                   dificultad={dificultad}
                   estilo={p.perfil.estilo}
                   fechaInicio={fechaInicio}
+                  estados={p.estados}
+                  diaHoy={diaHoy}
                 />
               </div>
             )}

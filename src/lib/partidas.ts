@@ -1,6 +1,6 @@
 import { configDificultad } from '../config/planConfig'
 import { diffDias, fechaDeDia } from './dates'
-import { maxPrevistoConTests, planDelDia, type DiaPlan } from './plan'
+import { maxInicialDeTests, maxPrevistoConTests, planDelDia, type DiaPlan } from './plan'
 import type { Reto, Test } from './types'
 
 /**
@@ -78,8 +78,10 @@ export function entrenoDeFecha(fecha: string, retos: Reto[], tests: TestBD[], es
   // Cada partida con su máximo previsto (sube cada día desde tu punto de partida en ella)
   const planes = activas.map((reto) => {
     const dia = diaDeFecha(reto.fecha_inicio, fecha)
-    const max = maxPrevistoConTests(dia, testsConDia(tests, reto.fecha_inicio), reto.duracion, reto.dificultad) ?? 1
-    return { reto, max, plan: planDelDia(dia, max, reto.dificultad, estilo, reto.duracion) }
+    const suyos = testsConDia(tests, reto.fecha_inicio)
+    const max = maxPrevistoConTests(dia, suyos, reto.duracion, reto.dificultad) ?? 1
+    const inicial = maxInicialDeTests(suyos) ?? max
+    return { reto, max, plan: planDelDia(dia, max, reto.dificultad, estilo, reto.duracion, inicial) }
   })
   const testReciente = tests.some((t) => {
     const d = diffDias(t.fecha, fecha)

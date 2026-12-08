@@ -75,6 +75,15 @@ export function maxPrevisto(
   return maxInicial * factorCurva(dia, duracion, dificultad) * ajuste
 }
 
+/** Tu punto de partida en la partida: el último test antes de empezar (o el primero que haya) */
+function testInicial(tests: TestRegistro[]): TestRegistro | undefined {
+  const antes = tests.filter((t) => t.dia <= 0).sort((a, b) => b.dia - a.dia)[0]
+  return antes ?? [...tests].sort((a, b) => a.dia - b.dia)[0]
+}
+
+/** Máximo de partida a partir de tus tests (con su día en esta partida) */
+export const maxInicialDeTests = (tests: TestRegistro[]) => testInicial(tests)?.max_reps ?? null
+
 /** Máximo previsto de un día a partir de tus tests (con su día en esta partida) */
 export function maxPrevistoConTests(
   dia: number,
@@ -82,8 +91,7 @@ export function maxPrevistoConTests(
   duracion: number,
   dificultad: string | ConfigDificultad,
 ): number | null {
-  const antes = tests.filter((t) => t.dia <= 0).sort((a, b) => b.dia - a.dia)[0]
-  const inicial = antes ?? [...tests].sort((a, b) => a.dia - b.dia)[0]
+  const inicial = testInicial(tests)
   if (!inicial) return null
   const retest = tests.filter((t) => t.dia >= 1 && t.dia < dia).sort((a, b) => b.dia - a.dia)[0]
   return maxPrevisto(dia, inicial.max_reps, duracion, dificultad, retest)
@@ -116,6 +124,8 @@ export function planDelDia(
   dificultad: string | ConfigDificultad,
   estilo: Estilo | string = 'series',
   duracion = 60,
+  /** Tu punto de partida (por defecto, el máximo del día) */
+  maxInicial = maxBase,
 ): DiaPlan {
   const dif = typeof dificultad === 'string' ? configDificultad(dificultad) : dificultad
   let tipo: TipoDia = 'normal'
@@ -139,7 +149,12 @@ export function planDelDia(
     const intensidad = Math.min(cfg.intensidadMax, c.intensidad + cfg.subidaIntensidad * t)
     series = c.series.map((m, i) => {
       const v = cfg.variantes.find((x) => x.codigo === variantes[i])
-      return reps(maxBase * intensidad * m * (v?.factorSerie ?? 1))
+      // Pocas series: cada serie parte de tu máximo inicial (p. ej. 3×15) y suma parte de lo que has subido
+      const base =
+        estilo === 'reps'
+          ? maxInicial + Math.max(0, maxBase - maxInicial) * intensidad * m
+          : maxBase * intensidad * m
+      return reps(base * (v?.factorSerie ?? 1))
     })
   }
 
@@ -160,7 +175,7 @@ export function planCompleto(
   estilo: string = 'series',
 ): DiaPlan[] {
   return Array.from({ length: duracion }, (_, i) =>
-    planDelDia(i + 1, maxPrevisto(i + 1, maxInicial, duracion, dificultad), dificultad, estilo, duracion),
+    planDelDia(i + 1, maxPrevisto(i + 1, maxInicial, duracion, dificultad), dificultad, estilo, duracion, maxInicial),
   )
 }
 

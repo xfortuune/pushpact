@@ -89,8 +89,10 @@ export function PlanCamino({
 
 function CabeceraSemana({ semana, dias, estados }: { semana: number; dias: DiaPlan[]; estados?: EstadoDia[] }) {
   const hechos = estados ? dias.filter((d) => estados[d.dia - 1] === 'completado').length : 0
+  // Días de la semana en los que ya estabas (si te uniste a mitad, los de antes no cuentan)
+  const tuyos = estados ? dias.filter((d) => estados[d.dia - 1] !== 'ausente').length : dias.length
   const total = dias.reduce((a, d) => a + d.total, 0)
-  const completa = estados && hechos === dias.length
+  const completa = estados && tuyos > 0 && hechos === tuyos
   return (
     <div
       className={`mb-2 mt-5 flex w-full items-center justify-between rounded-2xl px-4 py-3 first:mt-0 ${
@@ -109,7 +111,7 @@ function CabeceraSemana({ semana, dias, estados }: { semana: number; dias: DiaPl
         {estados && (
           <div className="font-semibold">
             {completa ? '✓ ' : ''}
-            {hechos}/{dias.length} días
+            {tuyos === 0 ? 'Aún no estabas' : `${hechos}/${tuyos} días`}
           </div>
         )}
         <div className={completa ? 'text-ink/70' : 'text-zinc-500'}>≈ {total.toLocaleString('es-ES')} flexiones</div>
@@ -129,6 +131,8 @@ function colores(d: DiaPlan, estado?: EstadoDia): [string, string, string] {
       return ['bg-red-500/80', '#7f1d1d', 'text-white']
     case 'pendiente':
       return ['bg-zinc-100', '#9ca3af', 'text-ink']
+    case 'ausente':
+      return ['border-2 border-dashed border-zinc-700 bg-transparent', 'transparent', 'text-zinc-600']
   }
   if (d.tipo === 'test') return ['bg-orange/25', 'rgba(255,122,47,0.3)', 'text-orange']
   if (d.tipo === 'suave') return ['bg-sky-400/20', 'rgba(56,189,248,0.25)', 'text-sky-300']
@@ -150,7 +154,7 @@ function Nodo({
 }) {
   const [fondo, sombra, texto] = colores(d, esHoy && estado !== 'completado' ? 'pendiente' : estado)
   const icono =
-    estado === 'completado' ? '✓' : estado === 'fallado' ? '✕' : d.tipo === 'test' ? '🎯' : d.tipo === 'suave' ? '🧘' : null
+    estado === 'completado' ? '✓' : estado === 'fallado' ? '✕' : estado === 'ausente' ? '–' : d.tipo === 'test' ? '🎯' : d.tipo === 'suave' ? '🧘' : null
   const conVariante = d.variantes.some(Boolean)
 
   return (

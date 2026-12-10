@@ -4,6 +4,8 @@ export interface Reto {
   id: string
   /** Ranura (1..3) de esta partida en MI lista */
   ranura: number
+  /** Primer día que juego en esta partida (fecha_inicio, o el día que me uní si fue a mitad) */
+  desde: string
   /** Código de 6 letras para invitar al compañero (modo cooperativo) */
   codigo: string
   creado_por: string
@@ -83,4 +85,5 @@ export interface Partida {
   user_id: string
   reto_id: string
   ranura: number
+  desde: string | null
 }

@@ -45,6 +45,9 @@ create table if not exists public.retos (
 -- Cuántas personas hacen el reto: 1 (solo) o de 2 a 4 (cooperativo)
 alter table public.retos add column if not exists jugadores int not null default 1 check (jugadores between 1 and 4);
 update public.retos set jugadores = 2 where modo = 'coop' and jugadores < 2;
+-- Sin tope: si alguien se une con el código y ya estabais todos, el grupo crece
+alter table public.retos drop constraint if exists retos_jugadores_check;
+alter table public.retos add constraint retos_jugadores_check check (jugadores >= 1);
 
 -- Versión antigua (un único reto compartido): ya no se usa
 drop table if exists public.reto;
@@ -69,6 +72,9 @@ create table if not exists public.partidas (
   primary key (user_id, reto_id),
   unique (user_id, ranura)
 );
+-- Primer día que juegas en la partida (los que se unen a mitad empiezan ese día)
+alter table public.partidas add column if not exists desde date;
+update public.partidas p set desde = r.fecha_inicio from public.retos r where r.id = p.reto_id and p.desde is null;
 create index if not exists partidas_reto_idx on public.partidas (reto_id);
 
 -- ---------- Tests de máximo (uno por fecha; el primero es el inicial) ----------
@@ -250,7 +256,7 @@ begin
   values (auth.uid(), p_modo, p_duracion, p_dificultad, p_fecha_inicio,
           case when p_modo = 'coop' then p_jugadores else 1 end)
   returning * into r;
-  insert into partidas (user_id, reto_id, ranura) values (auth.uid(), r.id, n);
+  insert into partidas (user_id, reto_id, ranura, desde) values (auth.uid(), r.id, n, r.fecha_inicio);
   return r;
 end $$;
 
@@ -279,15 +285,17 @@ begin
   if exists (select 1 from partidas where user_id = auth.uid() and reto_id = r.id) then
     raise exception 'Ya estás en ese reto';
   end if;
+  -- Nunca está «completo»: si ya estabais todos, el grupo crece una plaza
   if (select count(*) from partidas where reto_id = r.id) >= r.jugadores then
-    raise exception 'Ese reto ya está completo';
+    update retos set jugadores = jugadores + 1 where id = r.id returning * into r;
   end if;
-  if hoy() > r.fecha_inicio then
-    raise exception 'Ese reto ya ha empezado';
+  -- Se puede entrar a mitad: empiezas hoy (los días anteriores no cuentan como fallados)
+  if hoy() > r.fecha_inicio + r.duracion - 1 then
+    raise exception 'Ese reto ya ha terminado';
   end if;
   n := ranura_libre(auth.uid());
   if n is null then raise exception 'Ya tienes 3 partidas: borra una para unirte a otra'; end if;
-  insert into partidas (user_id, reto_id, ranura) values (auth.uid(), r.id, n);
+  insert into partidas (user_id, reto_id, ranura, desde) values (auth.uid(), r.id, n, greatest(r.fecha_inicio, hoy()));
   return r;
 end $$;
 
@@ -573,7 +581,8 @@ create policy "usar_comodin" on public.comodines for insert to authenticated
 drop policy if exists "poner_castigo" on public.castigos;
 create policy "poner_castigo" on public.castigos for insert to authenticated
   with check (elegido_por = auth.uid() and user_id <> auth.uid() and public.en_reto(reto_id)
-              and exists (select 1 from public.partidas p where p.user_id = castigos.user_id and p.reto_id = castigos.reto_id));
+              and exists (select 1 from public.partidas p where p.user_id = castigos.user_id and p.reto_id = castigos.reto_id
+                                 and castigos.dia >= public.dia_de(p.reto_id, coalesce(p.desde, public.hoy()))));
 drop policy if exists "cumplir_castigo" on public.castigos;
 create policy "cumplir_castigo" on public.castigos for update to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());

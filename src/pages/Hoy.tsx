@@ -255,6 +255,7 @@ function DiaActivo({ dia }: { dia: number }) {
               key={c.perfil.id}
               dia={dia}
               amigo={c.perfil}
+              entrada={c.entrada}
               hoy={c.hoy}
               ayer={c.ayer}
               castigosAmigo={a.castigosDe(c.perfil.id)}

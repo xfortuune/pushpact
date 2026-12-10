@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { sb } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
-import { fechaDeDia, fechaFin, formatoLargo, hoyISO } from '../lib/dates'
+import { diaDelReto, fechaDeDia, fechaFin, formatoLargo, hoyISO } from '../lib/dates'
+import { diaEntrada } from '../lib/partidas'
 import { configDificultad, planConfig, type Dificultad, type Duracion, type Estilo, type Modo } from '../config/planConfig'
 import { Logo } from '../components/Logo'
 import { Stepper } from '../components/Stepper'
@@ -83,6 +84,8 @@ export function Onboarding() {
 
   // Camino efectivo (el propio o el del reto al que me uno)
   const camino = reto ?? (unirse && ajeno ? ajeno : { modo, duracion, dificultad, fecha_inicio: inicio, jugadores: modo === 'coop' ? jugadores : 1 })
+  // Si me uno a un reto ya empezado, mi camino arranca hoy (los días de antes no cuentan)
+  const entrada = !reto && unirse && ajeno ? diaEntrada(ajeno.fecha_inicio, hoyISO()) : 1
 
   async function buscarCodigo() {
     setCargando(true)
@@ -93,8 +96,7 @@ export function Onboarding() {
     if (error) return setError(error.message)
     if (!r) return setError('No hay ningún reto con ese código. Revísalo.')
     if (r.modo !== 'coop') return setError('Ese reto es individual.')
-    if (r.miembros >= r.jugadores) return setError('Ese reto ya está completo.')
-    if (r.fecha_inicio < hoyISO()) return setError('Ese reto ya ha empezado: pídele que cree uno nuevo.')
+    if (diaDelReto(r.fecha_inicio) > r.duracion) return setError('Ese reto ya ha terminado: pídele que cree uno nuevo.')
     setAjeno(r)
   }
 
@@ -276,6 +278,12 @@ export function Onboarding() {
               <p className="text-sm text-zinc-400">Reto de</p>
               <p className="font-display text-3xl">{ajeno.creador}</p>
               <ResumenCamino camino={ajeno} />
+              {diaDelReto(ajeno.fecha_inicio) > 1 && (
+                <p className="mt-3 text-sm text-zinc-400">
+                  ⏩ Va por el <b className="text-zinc-100">día {diaDelReto(ajeno.fecha_inicio)}</b>. Te unes hoy: tu plan empieza
+                  desde tu punto de partida y los días anteriores no cuentan como fallados.
+                </p>
+              )}
             </div>
           )}
           {error && <p className="text-center text-sm text-red-400">{error}</p>}
@@ -407,6 +415,7 @@ export function Onboarding() {
             dificultad={camino.dificultad}
             estilo={estilo}
             fechaInicio={camino.fecha_inicio}
+            entrada={entrada}
           />
           <p className="text-sm text-zinc-500">
             Cada 15 días haces un re-test y el plan se ajusta a tu nuevo máximo. Cada 7.º día es suave.
@@ -501,8 +510,7 @@ function traducir(msg: string): string {
   if (/ya estás en ese reto/i.test(msg)) return 'Ya estás en ese reto.'
   if (/3 partidas/i.test(msg)) return 'Ya tienes 3 partidas: borra una en Perfil para crear otra.'
   if (/código no válido/i.test(msg)) return 'Ese código no existe.'
-  if (/completo/i.test(msg)) return 'Ese reto ya está completo.'
-  if (/ya ha empezado/i.test(msg)) return 'Ese reto ya ha empezado.'
+  if (/ya ha terminado/i.test(msg)) return 'Ese reto ya ha terminado.'
   if (/fetch|network/i.test(msg)) return 'Sin conexión. Inténtalo de nuevo.'
   return msg
 }

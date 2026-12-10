@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { sb } from '../lib/supabase'
 import { useAuth } from './useAuth'
 import { fechaDeDia } from '../lib/dates'
-import { conDia } from '../lib/partidas'
+import { conDia, diaEntrada } from '../lib/partidas'
 import type { Castigo, DailySet, Profile } from '../lib/types'
 
 export interface Companero {
   perfil: Profile
+  /** Día del reto en que empezó (1, o más si se unió a mitad) */
+  entrada: number
   hoy: DailySet[]
   ayer: DailySet[]
 }
@@ -28,14 +30,21 @@ export function useCompaneros(dia: number) {
   const [perfiles, setPerfiles] = useState<Profile[]>([])
   const [series, setSeries] = useState<DailySet[]>([])
   const [castigos, setCastigos] = useState<Castigo[]>([])
+  const [entradas, setEntradas] = useState<Record<string, number>>({})
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
   const idsRef = useRef<string[]>([])
 
   const cargarPerfiles = useCallback(async () => {
     // Los de esta partida (menos yo)
-    const { data: miembros } = await sb().from('partidas').select('user_id').eq('reto_id', retoId).neq('user_id', uid)
-    const ids = ((miembros as { user_id: string }[]) ?? []).map((m) => m.user_id)
+    const { data: miembros } = await sb()
+      .from('partidas')
+      .select('user_id, desde')
+      .eq('reto_id', retoId)
+      .neq('user_id', uid)
+    const lista0 = (miembros as { user_id: string; desde: string | null }[]) ?? []
+    const ids = lista0.map((m) => m.user_id)
+    setEntradas(Object.fromEntries(lista0.map((m) => [m.user_id, diaEntrada(inicio, m.desde)])))
     const { data } = ids.length
       ? await sb().from('profiles').select('*').in('id', ids).order('created_at')
       : { data: [] }
@@ -43,7 +52,7 @@ export function useCompaneros(dia: number) {
     setPerfiles(lista)
     idsRef.current = lista.map((p) => p.id)
     return lista
-  }, [uid, retoId])
+  }, [uid, retoId, inicio])
 
   const cargarSeries = useCallback(async () => {
     const ids = idsRef.current
@@ -148,6 +157,7 @@ export function useCompaneros(dia: number) {
 
   const companeros: Companero[] = perfiles.map((perfil) => ({
     perfil,
+    entrada: entradas[perfil.id] ?? 1,
     hoy: series.filter((s) => s.user_id === perfil.id && s.dia === dia),
     ayer: series.filter((s) => s.user_id === perfil.id && s.dia === dia - 1),
   }))

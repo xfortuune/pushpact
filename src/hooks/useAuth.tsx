@@ -60,13 +60,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             partidas.map((x) => x.reto_id),
           )
       : { data: [] }
-    const porId = new Map(((r.data as Omit<Reto, 'ranura'>[]) ?? []).map((x) => [x.id, x]))
+    const porId = new Map(((r.data as Omit<Reto, 'ranura' | 'desde'>[]) ?? []).map((x) => [x.id, x]))
     setProfile((p.data as Profile) ?? null)
     setTestsBD((t.data as TestBD[]) ?? [])
     setRetos(
       partidas.flatMap((x) => {
         const reto = porId.get(x.reto_id)
-        return reto ? [{ ...reto, ranura: x.ranura }] : []
+        return reto ? [{ ...reto, ranura: x.ranura, desde: x.desde ?? reto.fecha_inicio }] : []
       }),
     )
   }, [])

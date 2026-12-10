@@ -21,7 +21,7 @@ const fmt = (n: number) => n.toLocaleString('es-ES')
 
 export function Progreso() {
   const { session, reto } = useAuth()
-  const { cargando, error, perfiles, series, tests, pesos, ganadas, extras, recargar } = useProgreso()
+  const { cargando, error, perfiles, series, tests, pesos, ganadas, extras, entradas, recargar } = useProgreso()
   const [sel, setSel] = useState<number | null>(null)
   const uid = session!.user.id
 
@@ -42,10 +42,11 @@ export function Progreso() {
             series.filter((s) => s.user_id === p.id),
             diaHoy,
             reto?.duracion ?? 0,
+            entradas[p.id] ?? 1,
           ),
         ]),
       ),
-    [personas, series, diaHoy, reto?.duracion],
+    [personas, series, diaHoy, reto?.duracion, entradas],
   )
 
   if (!reto) return null
@@ -106,6 +107,7 @@ export function Progreso() {
               estados: st.estados,
               diasCompletados: st.diasCompletados,
               rachaActual: st.rachaActual,
+              entrada: entradas[p.id] ?? 1,
             }
           })}
           tests={tests}
@@ -180,7 +182,7 @@ export function Progreso() {
               <Fila etiqueta="🏆 Racha máxima" valores={personas.map((p) => `${stats.get(p.id)!.rachaMax} d`)} />
               <Fila
                 etiqueta="✅ Días completados"
-                valores={personas.map((p) => `${stats.get(p.id)!.diasCompletados}/${reto.duracion}`)}
+                valores={personas.map((p) => `${stats.get(p.id)!.diasCompletados}/${reto.duracion - (entradas[p.id] ?? 1) + 1}`)}
               />
               <Fila
                 etiqueta="💪 Flexiones totales"

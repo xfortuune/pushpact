@@ -6,6 +6,8 @@ import { planConfig } from '../config/planConfig'
 interface Props {
   dia: number
   amigo: Profile
+  /** Día en que empezó (si se unió a mitad, antes no puede fallar) */
+  entrada?: number
   hoy: DailySet[]
   ayer: DailySet[]
   castigosAmigo: Castigo[]
@@ -15,14 +17,14 @@ interface Props {
 }
 
 /** El día del amigo en tiempo real + elegir su minicastigo si ayer falló */
-export function AmigoCard({ dia, amigo, hoy, ayer, castigosAmigo, error, onCastigar, onAnimar }: Props) {
+export function AmigoCard({ dia, amigo, entrada = 1, hoy, ayer, castigosAmigo, error, onCastigar, onAnimar }: Props) {
   const hechas = hoy.reduce((a, s) => a + s.reps_hechas, 0)
   const objetivo = hoy.reduce((a, s) => a + s.reps_objetivo, 0)
   const pct = objetivo ? Math.min(100, Math.round((hechas / objetivo) * 100)) : 0
   const completo = diaCompleto(hoy)
   const marcadas = hoy.filter((s) => s.completada).length
 
-  const ayerFallado = dia > 1 && !diaCompleto(ayer)
+  const ayerFallado = dia - 1 >= Math.max(1, entrada) && !diaCompleto(ayer)
   const castigoAyer = castigosAmigo.find((c) => c.dia === dia - 1)
 
   return (

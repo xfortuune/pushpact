@@ -15,6 +15,7 @@ const ESTILO_ESTADO: Partial<Record<EstadoDia, string>> = {
   completado: 'bg-lime text-ink',
   parcial: 'bg-orange text-ink',
   fallado: 'bg-red-500/70 text-white',
+  ausente: 'border border-dashed border-zinc-700 text-zinc-600',
 }
 
 type Vista = 'camino' | 'calendario'
@@ -37,8 +38,9 @@ export function PlanCalendario({
   dificultad,
   estilo = 'series',
   fechaInicio,
-  estados,
+  estados: estadosProp,
   diaHoy,
+  entrada = 1,
 }: {
   max: number
   duracion: number
@@ -49,8 +51,13 @@ export function PlanCalendario({
   estados?: EstadoDia[]
   /** Día del camino que es hoy */
   diaHoy?: number
+  /** Día en que empieza esta persona (si se unió a mitad, su curva arranca ahí) */
+  entrada?: number
 }) {
-  const plan = planCompleto(max, duracion, dificultad, estilo)
+  const plan = planCompleto(max, duracion, dificultad, estilo, entrada)
+  // Sin progreso (vista previa) pero entrando a mitad: los días de antes salen como «aún no estabas»
+  const estados: EstadoDia[] | undefined =
+    estadosProp ?? (entrada > 1 ? plan.map((d) => (d.dia < entrada ? 'ausente' : 'futuro')) : undefined)
   const hoy = diaHoy && diaHoy >= 1 && diaHoy <= duracion ? diaHoy : undefined
   const [vista, setVista] = useState<Vista>(() =>
     localStorage.getItem(CLAVE_VISTA) === 'calendario' ? 'calendario' : 'camino',
@@ -112,7 +119,7 @@ export function PlanCalendario({
                 >
                   <span className="text-[9px] opacity-70">{d.dia}</span>
                   <span className="font-display text-sm">
-                    {e === 'completado' ? '✓' : e === 'fallado' ? '✕' : d.tipo === 'test' ? '🎯' : d.total}
+                    {e === 'completado' ? '✓' : e === 'fallado' ? '✕' : e === 'ausente' ? '–' : d.tipo === 'test' ? '🎯' : d.total}
                   </span>
                 </button>
               )
@@ -123,7 +130,7 @@ export function PlanCalendario({
             <Leyenda color="bg-lime/40" texto="Normal" />
             <Leyenda color="bg-sky-400/40" texto="Suave" />
             <Leyenda color="bg-orange/50" texto="Re-test" />
-            {estados && <Leyenda color="bg-lime" texto="Hecho" />}
+            {estadosProp && <Leyenda color="bg-lime" texto="Hecho" />}
           </div>
 
           {detalle && <div className="mt-3">{detalle}</div>}
@@ -131,7 +138,7 @@ export function PlanCalendario({
       )}
 
       <p className="mt-2 text-xs text-zinc-600">
-        Punto de partida: {max} flexiones. El plan sube un poco cada día y los re-tests lo ajustan a cómo vas.
+        Punto de partida: {max} flexiones{entrada > 1 ? ` (desde el día ${entrada})` : ''}. El plan sube un poco cada día y los re-tests lo ajustan a cómo vas.
       </p>
     </div>
   )
@@ -146,7 +153,9 @@ function DetalleDia({ d, fechaInicio, estado }: { d: DiaPlan; fechaInicio?: stri
           {fechaInicio && <span className="font-normal text-zinc-500"> · {diaSemana(fechaDeDia(fechaInicio, d.dia))}</span>}
         </span>
         <span className="text-zinc-400">
-          {estado === 'completado'
+          {estado === 'ausente'
+            ? 'Aún no estabas'
+            : estado === 'completado'
             ? 'Hecho ✓'
             : estado === 'fallado'
               ? 'Fallado ✕'

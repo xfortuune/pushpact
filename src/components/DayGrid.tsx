@@ -7,6 +7,7 @@ export const COLOR_ESTADO: Record<EstadoDia, string> = {
   fallado: 'bg-red-500/80',
   pendiente: 'bg-zinc-700',
   futuro: 'bg-zinc-800/60',
+  ausente: 'bg-transparent border border-dashed border-zinc-700',
 }
 
 export const TEXTO_ESTADO: Record<EstadoDia, string> = {
@@ -15,6 +16,7 @@ export const TEXTO_ESTADO: Record<EstadoDia, string> = {
   fallado: 'Fallado',
   pendiente: 'En curso',
   futuro: 'Por llegar',
+  ausente: 'Aún no estaba',
 }
 
 interface Props {

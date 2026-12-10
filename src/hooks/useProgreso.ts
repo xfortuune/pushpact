@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { sb } from '../lib/supabase'
 import { todasLasSeries } from '../lib/datos'
-import { conDia, diaDeFecha, testsConDia, type TestBD } from '../lib/partidas'
+import { conDia, diaDeFecha, diaEntrada, testsConDia, type TestBD } from '../lib/partidas'
 import { useAuth } from './useAuth'
 import type { DailySet, Extra, Profile, Test } from '../lib/types'
 
@@ -28,6 +28,8 @@ export function useProgreso() {
   const [tests, setTests] = useState<Test[]>([])
   const [pesos, setPesos] = useState<Peso[]>([])
   const [ganadas, setGanadas] = useState<InsigniaGanada[]>([])
+  /** Día en que empezó cada persona (1, o más si se unió a mitad) */
+  const [entradas, setEntradas] = useState<Record<string, number>>({})
   const [extras, setExtras] = useState<Pick<Extra, 'user_id' | 'reps'>[]>([])
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
@@ -35,8 +37,10 @@ export function useProgreso() {
   const cargar = useCallback(async () => {
     if (!retoId) return
     try {
-      const { data: m } = await sb().from('partidas').select('user_id').eq('reto_id', retoId)
-      const ids = ((m as { user_id: string }[]) ?? []).map((x) => x.user_id)
+      const { data: m } = await sb().from('partidas').select('user_id, desde').eq('reto_id', retoId)
+      const miembros = (m as { user_id: string; desde: string | null }[]) ?? []
+      const ids = miembros.map((x) => x.user_id)
+      setEntradas(Object.fromEntries(miembros.map((x) => [x.user_id, diaEntrada(inicio, x.desde)])))
       const [p, s, t, w, i, e] = await Promise.all([
         sb().from('profiles').select('*').in('id', ids).order('created_at'),
         todasLasSeries(),
@@ -72,5 +76,5 @@ export function useProgreso() {
     return () => document.removeEventListener('visibilitychange', alVolver)
   }, [cargar])
 
-  return { cargando, error, perfiles, series, tests, pesos, ganadas, extras, recargar: cargar }
+  return { cargando, error, perfiles, series, tests, pesos, ganadas, extras, entradas, recargar: cargar }
 }

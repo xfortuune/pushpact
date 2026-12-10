@@ -45,11 +45,15 @@ export function maxParaFecha(fecha: string, tests: TestBD[]): number | null {
   return (previos.at(-1) ?? orden[0])?.max_reps ?? null
 }
 
-/** Partidas en marcha en una fecha */
+/** Día del reto en que empieza una persona (1, o más si se unió a mitad) */
+export const diaEntrada = (fechaInicio: string, desde?: string | null) =>
+  desde ? Math.max(1, diaDeFecha(fechaInicio, desde)) : 1
+
+/** Partidas en marcha en una fecha (para mí: desde el día que entré) */
 export const partidasActivas = (retos: Reto[], fecha: string) =>
   retos.filter((r) => {
     const d = diaDeFecha(r.fecha_inicio, fecha)
-    return d >= 1 && d <= r.duracion
+    return d >= diaEntrada(r.fecha_inicio, r.desde) && d <= r.duracion
   })
 
 export interface Entreno {
@@ -79,9 +83,10 @@ export function entrenoDeFecha(fecha: string, retos: Reto[], tests: TestBD[], es
   const planes = activas.map((reto) => {
     const dia = diaDeFecha(reto.fecha_inicio, fecha)
     const suyos = testsConDia(tests, reto.fecha_inicio)
-    const max = maxPrevistoConTests(dia, suyos, reto.duracion, reto.dificultad) ?? 1
-    const inicial = maxInicialDeTests(suyos) ?? max
-    return { reto, max, plan: planDelDia(dia, max, reto.dificultad, estilo, reto.duracion, inicial) }
+    const entrada = diaEntrada(reto.fecha_inicio, reto.desde)
+    const max = maxPrevistoConTests(dia, suyos, reto.duracion, reto.dificultad, entrada) ?? 1
+    const inicial = maxInicialDeTests(suyos, entrada) ?? max
+    return { reto, max, plan: planDelDia(dia, max, reto.dificultad, estilo, reto.duracion, inicial, entrada) }
   })
   const testReciente = tests.some((t) => {
     const d = diffDias(t.fecha, fecha)

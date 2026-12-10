@@ -14,7 +14,8 @@ export interface Estadisticas {
 }
 
 /** Calcula todo lo de la pantalla Progreso para un usuario */
-export function calcularEstadisticas(sets: DailySet[], diaHoy: number, duracion: number): Estadisticas {
+/** `entrada`: día en que empezó esa persona (si se unió a mitad, los días anteriores quedan como «ausente») */
+export function calcularEstadisticas(sets: DailySet[], diaHoy: number, duracion: number, entrada = 1): Estadisticas {
   const porDia = new Map<number, DailySet[]>()
   for (const s of sets) {
     const l = porDia.get(s.dia) ?? []
@@ -30,13 +31,14 @@ export function calcularEstadisticas(sets: DailySet[], diaHoy: number, duracion:
       hechas: del.reduce((a, s) => a + s.reps_hechas, 0),
       objetivo: del.reduce((a, s) => a + s.reps_objetivo, 0),
     })
-    estados.push(dia > diaHoy ? 'futuro' : estadoDia(del, dia === diaHoy))
+    estados.push(dia < entrada ? 'ausente' : dia > diaHoy ? 'futuro' : estadoDia(del, dia === diaHoy))
   }
 
-  // Racha máxima
+  // Racha máxima (los días «ausente» no rompen ni suman)
   let rachaMax = 0
   let actual = 0
   for (const e of estados) {
+    if (e === 'ausente') continue
     actual = e === 'completado' ? actual + 1 : 0
     rachaMax = Math.max(rachaMax, actual)
   }

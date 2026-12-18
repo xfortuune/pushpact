@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { sb } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
+import { VisorFoto } from './VisorFoto'
 
 interface Actividad {
   id: number
@@ -8,6 +9,8 @@ interface Actividad {
   tipo: string
   reto_id: string | null
   texto: string
+  /** Foto que acompaña (cuadrante del pase nocturno) */
+  foto?: string | null
   created_at: string
 }
 
@@ -30,6 +33,12 @@ export function Feed() {
   const retoId = reto?.id ?? ''
   const [items, setItems] = useState<Actividad[]>([])
   const [, setTick] = useState(0)
+  const [foto, setFoto] = useState<string | null>(null)
+
+  async function verFoto(ruta: string) {
+    const { data } = await sb().storage.from('cuadrantes').createSignedUrl(ruta, 3600)
+    if (data?.signedUrl) setFoto(data.signedUrl)
+  }
 
   useEffect(() => {
     // Solo la gente de esta partida, y lo de partida solo si es de esta
@@ -81,12 +90,23 @@ export function Feed() {
                 className={`mt-1.5 size-2 shrink-0 rounded-full ${a.user_id === uid ? 'bg-[#7fab18]' : 'bg-[#3d96dd]'}`}
                 aria-hidden
               />
-              <span className="flex-1 text-sm leading-snug text-zinc-200">{a.texto}</span>
+              <span className="flex-1 text-sm leading-snug text-zinc-200">
+                {a.texto}
+                {a.foto && (
+                  <button
+                    className="ml-1.5 text-xs font-semibold text-indigo-300 underline underline-offset-2"
+                    onClick={() => void verFoto(a.foto!)}
+                  >
+                    Ver cuadrante
+                  </button>
+                )}
+              </span>
               <span className="shrink-0 text-xs text-zinc-500">{haceCuanto(a.created_at)}</span>
             </li>
           ))}
         </ul>
       )}
+      {foto && <VisorFoto url={foto} onCerrar={() => setFoto(null)} />}
     </section>
   )
 }

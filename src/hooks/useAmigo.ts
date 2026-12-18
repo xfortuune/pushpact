@@ -3,12 +3,14 @@ import { sb } from '../lib/supabase'
 import { useAuth } from './useAuth'
 import { fechaDeDia } from '../lib/dates'
 import { conDia, diaEntrada } from '../lib/partidas'
-import type { Castigo, DailySet, Profile } from '../lib/types'
+import type { Castigo, DailySet, Pase, Profile } from '../lib/types'
 
 export interface Companero {
   perfil: Profile
   /** Día del reto en que empezó (1, o más si se unió a mitad) */
   entrada: number
+  paseHoy: Pase | null
+  paseAyer: Pase | null
   hoy: DailySet[]
   ayer: DailySet[]
 }
@@ -31,6 +33,7 @@ export function useCompaneros(dia: number) {
   const [series, setSeries] = useState<DailySet[]>([])
   const [castigos, setCastigos] = useState<Castigo[]>([])
   const [entradas, setEntradas] = useState<Record<string, number>>({})
+  const [pases, setPases] = useState<Pase[]>([])
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
   const idsRef = useRef<string[]>([])
@@ -61,13 +64,12 @@ export function useCompaneros(dia: number) {
       setCargando(false)
       return
     }
-    const { data } = await sb()
-      .from('daily_sets')
-      .select('*')
-      .in('user_id', ids)
-      .in('fecha', [fechaAyer, fechaHoy])
-      .order('numero_serie')
+    const [{ data }, pa] = await Promise.all([
+      sb().from('daily_sets').select('*').in('user_id', ids).in('fecha', [fechaAyer, fechaHoy]).order('numero_serie'),
+      sb().from('pases').select('*').in('user_id', ids).in('fecha', [fechaAyer, fechaHoy]),
+    ])
     setSeries(conDia((data as Omit<DailySet, 'dia'>[]) ?? [], inicio))
+    setPases((pa.data as Pase[]) ?? [])
     setCargando(false)
   }, [fechaHoy, fechaAyer, inicio])
 
@@ -97,6 +99,7 @@ export function useCompaneros(dia: number) {
         if (fila.user_id === undefined || idsRef.current.includes(fila.user_id)) void cargarSeries()
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'castigos' }, () => void cargarCastigos())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pases' }, () => void cargarSeries())
       // Si alguien se une a la partida mientras miras la pantalla
       .on('postgres_changes', { event: '*', schema: 'public', table: 'partidas' }, () => {
         void cargarPerfiles().then(() => cargarSeries())
@@ -158,6 +161,8 @@ export function useCompaneros(dia: number) {
   const companeros: Companero[] = perfiles.map((perfil) => ({
     perfil,
     entrada: entradas[perfil.id] ?? 1,
+    paseHoy: pases.find((p) => p.user_id === perfil.id && p.fecha === fechaHoy) ?? null,
+    paseAyer: pases.find((p) => p.user_id === perfil.id && p.fecha === fechaAyer) ?? null,
     hoy: series.filter((s) => s.user_id === perfil.id && s.dia === dia),
     ayer: series.filter((s) => s.user_id === perfil.id && s.dia === dia - 1),
   }))

@@ -75,6 +75,8 @@ export interface DailySet {
   reps_hechas: number
   completada: boolean
   es_castigo: boolean
+  /** Serie que viene de repartir un turno de noche */
+  es_deuda: boolean
   /** Variante de flexión de esta serie (null = normal) */
   variante: string | null
   updated_at: string
@@ -86,4 +88,16 @@ export interface Partida {
   reto_id: string
   ranura: number
   desde: string | null
+}
+
+/** Chill pass (descanso semanal) o pase nocturno (turno de noche con foto del cuadrante) */
+export interface Pase {
+  user_id: string
+  fecha: string
+  tipo: 'chill' | 'nocturno'
+  /** Nocturno: 'ampliado' = hasta las 14:00 del día siguiente; 'repartir' = en los 2 días siguientes */
+  modo: 'ampliado' | 'repartir' | null
+  /** Ruta de la foto del cuadrante en el bucket 'cuadrantes' */
+  foto: string | null
+  created_at: string
 }

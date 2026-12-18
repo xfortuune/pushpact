@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useAuth } from '../hooks/useAuth'
 import { useProgreso } from '../hooks/useProgreso'
-import { calcularEstadisticas, type Estadisticas } from '../lib/stats'
+import { calcularEstadisticas, pasesPorDia, type Estadisticas } from '../lib/stats'
 import { diaDelReto, diffDias, fechaDeDia, formatoLargo, hoyISO } from '../lib/dates'
 import { sb } from '../lib/supabase'
 
@@ -12,6 +12,7 @@ import { InsigniasGrid } from '../components/InsigniasGrid'
 import { Hucha } from '../components/Hucha'
 import { FotosAntesDespues } from '../components/FotosAntesDespues'
 import { RoadmapGrupo } from '../components/RoadmapGrupo'
+import { useRangos } from '../hooks/useRangos'
 import type { Profile, Test } from '../lib/types'
 
 /** Colores de cada persona en las gráficas (tú siempre el primero) */
@@ -21,7 +22,7 @@ const fmt = (n: number) => n.toLocaleString('es-ES')
 
 export function Progreso() {
   const { session, reto } = useAuth()
-  const { cargando, error, perfiles, series, tests, pesos, ganadas, extras, entradas, recargar } = useProgreso()
+  const { cargando, error, perfiles, series, tests, pesos, ganadas, extras, entradas, pases, recargar } = useProgreso()
   const [sel, setSel] = useState<number | null>(null)
   const uid = session!.user.id
 
@@ -43,11 +44,16 @@ export function Progreso() {
             diaHoy,
             reto?.duracion ?? 0,
             entradas[p.id] ?? 1,
+            pasesPorDia(
+              pases.filter((x) => x.user_id === p.id),
+              reto?.fecha_inicio ?? '2000-01-01',
+            ),
           ),
         ]),
       ),
-    [personas, series, diaHoy, reto?.duracion, entradas],
+    [personas, series, diaHoy, reto?.duracion, reto?.fecha_inicio, entradas, pases],
   )
+  const rangos = useRangos(perfiles.map((p) => p.id))
 
   if (!reto) return null
   if (cargando) {
@@ -110,6 +116,7 @@ export function Progreso() {
               entrada: entradas[p.id] ?? 1,
             }
           })}
+          rangos={rangos}
           tests={tests}
           diaHoy={diaHoy}
           duracion={reto.duracion}

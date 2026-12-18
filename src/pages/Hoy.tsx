@@ -8,7 +8,7 @@ import { lanzarConfeti } from '../lib/confeti'
 import { avisarProgreso } from '../lib/datos'
 import { Feed } from '../components/Feed'
 import { InstalarApp } from '../components/InstalarApp'
-import { configDificultad } from '../config/planConfig'
+import { configDificultad, planConfig } from '../config/planConfig'
 import { sb } from '../lib/supabase'
 import { InvitarAmigo } from '../components/InvitarAmigo'
 import { PlanCalendario } from '../components/PlanCalendario'
@@ -22,6 +22,7 @@ import { MiCastigo } from '../components/MiCastigo'
 import { useCompaneros } from '../hooks/useAmigo'
 import { Descanso, desbloquearAudio } from '../components/Descanso'
 import { SeriesExtra } from '../components/SeriesExtra'
+import { BotonesPases, HojaNocturno, PaseActivo } from '../components/Pases'
 import type { DailySet } from '../lib/types'
 
 export function Hoy() {
@@ -130,6 +131,12 @@ function DiaActivo({ dia }: { dia: number }) {
   const [editando, setEditando] = useState<DailySet | null>(null)
   const [verAyer, setVerAyer] = useState(false)
   const [descansoDesde, setDescansoDesde] = useState<number | null>(null)
+  const [nocturno, setNocturno] = useState<'hoy' | 'ayer' | null>(null)
+
+  // Turno de noche ampliado: las series de anoche se ven abiertas hasta las 14:00
+  useEffect(() => {
+    if (d.ayerAmpliado) setVerAyer(true)
+  }, [d.ayerAmpliado])
 
   /** Al marcar una serie de hoy (y quedar más por hacer) empieza el descanso */
   function empezarDescanso(s: DailySet) {
@@ -141,7 +148,7 @@ function DiaActivo({ dia }: { dia: number }) {
 
   const esTest = d.entreno?.plan.tipo === 'test'
   const testHecho = tests.some((t) => t.dia === dia)
-  const todoHecho = d.hoyCompleto && (!esTest || testHecho)
+  const todoHecho = d.hoyCompleto && !d.descansaHoy && (!esTest || testHecho)
 
   // Confeti solo cuando el día pasa de incompleto a completo (no al abrir un día ya hecho)
   const previo = useRef<boolean | null>(null)
@@ -175,7 +182,7 @@ function DiaActivo({ dia }: { dia: number }) {
       <InstalarApp descartable />
 
       {/* Barra de progreso del día */}
-      <div className="mt-5">
+      <div className={`mt-5 ${d.descansaHoy && d.hoy.length === 0 ? 'hidden' : ''}`}>
         <div className="mb-1 flex justify-between text-sm text-zinc-400">
           <span>
             <b className="text-zinc-100">{hechas}</b> / {objetivo} flexiones
@@ -192,21 +199,54 @@ function DiaActivo({ dia }: { dia: number }) {
 
       <MiCastigo castigos={castigosPendientes} nombres={a.nombres} onCumplir={(id) => void a.cumplirCastigo(id)} />
 
-      {/* Comodín para recuperar ayer */}
-      {d.puedeUsarComodin && (
+      {d.paseHoy ? (
+        <PaseActivo
+          pase={d.paseHoy}
+          deudaPorDia={Math.ceil((d.entreno?.plan.total ?? 0) / planConfig.pases.diasReparto)}
+          onQuitar={d.quitarPaseHoy}
+        />
+      ) : (
+        <BotonesPases
+          chillRestante={d.chillRestanteHoy}
+          nocturnosRestantes={d.nocturnosRestantesHoy}
+          puedeChill={d.puedeChillHoy}
+          puedeNocturno={d.puedeNocturnoHoy}
+          onChill={() => d.usarChill(d.fechaHoy)}
+          onNocturno={() => setNocturno('hoy')}
+        />
+      )}
+
+      {/* Recuperar ayer: comodín, chill pass o curro de noche */}
+      {(d.puedeUsarComodin || d.puedeChillAyer || d.puedeNocturnoAyer) && (
         <div className="card mt-5 border-orange/40">
           <p className="font-semibold">Ayer quedó sin completar 😬</p>
           <p className="mt-1 text-sm text-zinc-400">
-            {hayCastigo ? 'Por eso hoy tienes una serie castigo. ' : ''}Si lo hiciste y no lo marcaste, gasta un comodín
-            (te quedan {d.comodinesRestantes} de {dif.comodines}){hayCastigo || coop ? ' y se quita el castigo' : ''}.
+            {hayCastigo ? 'Por eso hoy tienes una serie castigo. ' : ''}
+            {d.puedeUsarComodin
+              ? `Si lo hiciste y no lo marcaste, gasta un comodín (te quedan ${d.comodinesRestantes} de ${dif.comodines})${hayCastigo || coop ? ' y se quita el castigo' : ''}.`
+              : ''}
+            {d.puedeChillAyer ? ' O usa tu chill pass de esa semana: cuenta como descanso.' : ''}
+            {d.puedeNocturnoAyer ? ' ¿Curraste de noche? Sube el cuadrante y aún llegas (hasta las 14:00).' : ''}
           </p>
-          <button className="btn-secondary mt-3 w-full" onClick={() => void d.usarComodin().then(() => setVerAyer(true))}>
-            Usar comodín para el día {dia - 1}
-          </button>
+          {d.puedeUsarComodin && (
+            <button className="btn-secondary mt-3 w-full" onClick={() => void d.usarComodin().then(() => setVerAyer(true))}>
+              🃏 Usar comodín para el día {dia - 1}
+            </button>
+          )}
+          {d.puedeChillAyer && (
+            <button className="btn-secondary mt-2 w-full" onClick={() => void d.usarChill(d.fechaAyer)}>
+              😎 Chill pass para el día {dia - 1}
+            </button>
+          )}
+          {d.puedeNocturnoAyer && (
+            <button className="btn-secondary mt-2 w-full" onClick={() => setNocturno('ayer')}>
+              🌙 Curré anoche: subir cuadrante
+            </button>
+          )}
         </div>
       )}
 
-      {hayCastigo && !d.puedeUsarComodin && (
+      {hayCastigo && !d.puedeUsarComodin && !d.puedeChillAyer && !d.puedeNocturnoAyer && (
         <p className="mt-5 rounded-2xl bg-red-500/10 px-4 py-3 text-sm text-red-300">
           😈 Ayer fallaste: hoy toca serie castigo.
         </p>
@@ -256,6 +296,8 @@ function DiaActivo({ dia }: { dia: number }) {
               dia={dia}
               amigo={c.perfil}
               entrada={c.entrada}
+              paseHoy={c.paseHoy}
+              paseAyer={c.paseAyer}
               hoy={c.hoy}
               ayer={c.ayer}
               castigosAmigo={a.castigosDe(c.perfil.id)}
@@ -273,7 +315,10 @@ function DiaActivo({ dia }: { dia: number }) {
             className="mb-3 flex w-full items-center justify-between text-sm font-semibold uppercase tracking-widest text-zinc-500"
             onClick={() => setVerAyer((v) => !v)}
           >
-            <span>Ayer · día {dia - 1} {d.ayerCompleto ? '✅' : '🃏'}</span>
+            <span>
+              {d.ayerAmpliado ? `🌙 Anoche · día ${dia - 1} · hasta las ${planConfig.pases.horaLimite}:00` : `Ayer · día ${dia - 1}`}{' '}
+              {d.ayerCompleto ? '✅' : d.ayerAmpliado ? '' : '🃏'}
+            </span>
             <span>{verAyer ? '▲' : '▼'}</span>
           </button>
           {verAyer && (
@@ -303,6 +348,21 @@ function DiaActivo({ dia }: { dia: number }) {
             void d.ponerReps(editando, reps)
             setEditando(null)
           }}
+        />
+      )}
+
+      {nocturno && (
+        <HojaNocturno
+          paraAyer={nocturno === 'ayer'}
+          total={(nocturno === 'ayer' ? d.entrenoAyer : d.entreno)?.plan.total ?? 0}
+          restantes={d.nocturnosRestantesHoy}
+          onEnviar={(modo, foto) =>
+            d.usarNocturno(nocturno === 'ayer' ? d.fechaAyer : d.fechaHoy, modo, foto).then((ok) => {
+              if (ok && nocturno === 'ayer' && modo === 'ampliado') setVerAyer(true)
+              return ok
+            })
+          }
+          onCerrar={() => setNocturno(null)}
         />
       )}
 

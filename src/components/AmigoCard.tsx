@@ -1,5 +1,8 @@
 import { useState } from 'react'
-import type { Castigo, DailySet, Profile } from '../lib/types'
+import type { Castigo, DailySet, Pase, Profile } from '../lib/types'
+import { sb } from '../lib/supabase'
+import { ampliadoVigente, paseCubreDia, textoPase } from '../lib/pases'
+import { VisorFoto } from './VisorFoto'
 import { diaCompleto } from '../lib/estadoDia'
 import { planConfig } from '../config/planConfig'
 
@@ -8,6 +11,8 @@ interface Props {
   amigo: Profile
   /** Día en que empezó (si se unió a mitad, antes no puede fallar) */
   entrada?: number
+  paseHoy?: Pase | null
+  paseAyer?: Pase | null
   hoy: DailySet[]
   ayer: DailySet[]
   castigosAmigo: Castigo[]
@@ -17,14 +22,15 @@ interface Props {
 }
 
 /** El día del amigo en tiempo real + elegir su minicastigo si ayer falló */
-export function AmigoCard({ dia, amigo, entrada = 1, hoy, ayer, castigosAmigo, error, onCastigar, onAnimar }: Props) {
+export function AmigoCard({ dia, amigo, entrada = 1, paseHoy, paseAyer, hoy, ayer, castigosAmigo, error, onCastigar, onAnimar }: Props) {
   const hechas = hoy.reduce((a, s) => a + s.reps_hechas, 0)
   const objetivo = hoy.reduce((a, s) => a + s.reps_objetivo, 0)
   const pct = objetivo ? Math.min(100, Math.round((hechas / objetivo) * 100)) : 0
   const completo = diaCompleto(hoy)
   const marcadas = hoy.filter((s) => s.completada).length
 
-  const ayerFallado = dia - 1 >= Math.max(1, entrada) && !diaCompleto(ayer)
+  const ayerFallado =
+    dia - 1 >= Math.max(1, entrada) && !diaCompleto(ayer) && !paseCubreDia(paseAyer) && !ampliadoVigente(paseAyer)
   const castigoAyer = castigosAmigo.find((c) => c.dia === dia - 1)
 
   return (
@@ -40,7 +46,11 @@ export function AmigoCard({ dia, amigo, entrada = 1, hoy, ayer, castigosAmigo, e
         </span>
       </div>
 
-      {hoy.length === 0 ? (
+      {(paseHoy || ampliadoVigente(paseAyer)) && (
+        <PaseDeAmigo pase={paseHoy ?? paseAyer!} anoche={!paseHoy} />
+      )}
+
+      {paseCubreDia(paseHoy) && hoy.length === 0 ? null : hoy.length === 0 ? (
         <p className="mt-3 text-zinc-400">Todavía no ha abierto el día {dia} 😴</p>
       ) : (
         <>
@@ -214,6 +224,28 @@ function ElegirCastigo({
       <button className="btn-ghost mt-1 w-full" onClick={() => setAbierto(false)}>
         Cancelar
       </button>
+    </div>
+  )
+}
+
+/** El pase de hoy (o el turno de anoche aún abierto) de un compañero, con su cuadrante */
+function PaseDeAmigo({ pase, anoche }: { pase: Pase; anoche: boolean }) {
+  const [url, setUrl] = useState<string | null>(null)
+  async function verCuadrante() {
+    if (!pase.foto) return
+    const { data } = await sb().storage.from('cuadrantes').createSignedUrl(pase.foto, 3600)
+    if (data?.signedUrl) setUrl(data.signedUrl)
+  }
+  return (
+    <div className="mt-3 rounded-xl bg-zinc-900 px-3 py-2 text-sm">
+      <span className="font-semibold">{anoche ? '🌙 Curró anoche · tiene hasta las 14:00' : textoPase(pase)}</span>
+      {pase.tipo === 'chill' && <span className="text-zinc-400"> · hoy descansa</span>}
+      {pase.foto && (
+        <button className="ml-2 text-xs font-semibold text-indigo-300 underline underline-offset-2" onClick={() => void verCuadrante()}>
+          Ver cuadrante
+        </button>
+      )}
+      {url && <VisorFoto url={url} onCerrar={() => setUrl(null)} />}
     </div>
   )
 }

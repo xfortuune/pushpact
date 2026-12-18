@@ -2,10 +2,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { sb } from '../lib/supabase'
 import { useAuth } from './useAuth'
 import { todasLasSeries, EVENTO_PROGRESO } from '../lib/datos'
-import { calcularEstadisticas } from '../lib/stats'
+import { calcularEstadisticas, pasesPorDia } from '../lib/stats'
+import type { Pase } from '../lib/types'
 import { diaDelReto } from '../lib/dates'
-import { conDia, diaDeFecha, testsConDia, type TestBD } from '../lib/partidas'
+import { conDia, diaDeFecha, diaEntrada, testsConDia, type TestBD } from '../lib/partidas'
 import { insignias, type Insignia } from '../config/insignias'
+import { MUSCULOS, rangoDeXp, type Rango } from '../config/rangos'
+import { cargarRangos } from './useRangos'
 
 export interface Cheer {
   id: number
@@ -75,10 +78,11 @@ export function useRevisarInsignias() {
   const revisar = useCallback(async () => {
     if (!reto) return
     try {
-      const [series, tests, ya] = await Promise.all([
+      const [series, tests, ya, pa] = await Promise.all([
         todasLasSeries(uid),
         sb().from('tests').select('*').eq('user_id', uid).order('fecha'),
         sb().from('insignias').select('codigo').eq('user_id', uid).eq('reto_id', reto.id),
+        sb().from('pases').select('*').eq('user_id', uid),
       ])
       const tengo = new Set(((ya.data as { codigo: string }[]) ?? []).map((x) => x.codigo))
       // Las insignias son de cada partida: solo cuenta lo que cae dentro de ella
@@ -86,7 +90,13 @@ export function useRevisarInsignias() {
         const d = diaDeFecha(reto.fecha_inicio, s.fecha)
         return d >= 1 && d <= reto.duracion
       })
-      const stats = calcularEstadisticas(conDia(dentro, reto.fecha_inicio), diaDelReto(reto.fecha_inicio), reto.duracion)
+      const stats = calcularEstadisticas(
+        conDia(dentro, reto.fecha_inicio),
+        diaDelReto(reto.fecha_inicio),
+        reto.duracion,
+        diaEntrada(reto.fecha_inicio, reto.desde),
+        pasesPorDia((pa.data as Pase[]) ?? [], reto.fecha_inicio),
+      )
       const ctx = { stats, tests: testsConDia((tests.data as TestBD[]) ?? [], reto.fecha_inicio) }
       const ganadas = insignias.filter((i) => !tengo.has(i.codigo) && i.conseguida(ctx))
       if (ganadas.length === 0) return
@@ -116,4 +126,48 @@ export function useRevisarInsignias() {
 
   const descartar = useCallback(() => setNuevas((l) => l.slice(1)), [])
   return { nueva: nuevas[0] ?? null, descartar }
+}
+
+export interface SubidaRango {
+  /** "General", "Pecho", "Tríceps"… */
+  que: string
+  emoji: string
+  rango: Rango
+}
+
+/**
+ * Avisa cuando subes de rango (general o de algún músculo).
+ * Guarda en este móvil el último rango visto; la primera vez solo lo apunta.
+ */
+export function useSubidaRango() {
+  const { session } = useAuth()
+  const uid = session!.user.id
+  const [subidas, setSubidas] = useState<SubidaRango[]>([])
+
+  const revisar = useCallback(async () => {
+    try {
+      const xp = (await cargarRangos([uid]))[uid]
+      if (!xp) return
+      const actuales: { que: string; emoji: string; rango: Rango }[] = [
+        { que: 'General', emoji: '🏆', rango: rangoDeXp(xp.flexiones) },
+        ...MUSCULOS.map((m) => ({ que: m.nombre, emoji: m.emoji, rango: rangoDeXp(xp[m.codigo]) })),
+      ]
+      const clave = `pushpact:rangos:${uid}`
+      const antes = JSON.parse(localStorage.getItem(clave) ?? 'null') as Record<string, number> | null
+      localStorage.setItem(clave, JSON.stringify(Object.fromEntries(actuales.map((a) => [a.que, a.rango.nivel]))))
+      if (!antes) return
+      const nuevas = actuales.filter((a) => a.rango.nivel > (antes[a.que] ?? a.rango.nivel))
+      if (nuevas.length) setSubidas((l) => [...l, ...nuevas])
+    } catch {
+      /* sin conexión: ya se revisará */
+    }
+  }, [uid])
+
+  useEffect(() => {
+    void revisar()
+    window.addEventListener(EVENTO_PROGRESO, revisar)
+    return () => window.removeEventListener(EVENTO_PROGRESO, revisar)
+  }, [revisar])
+
+  return { subida: subidas[0] ?? null, descartar: () => setSubidas((l) => l.slice(1)) }
 }

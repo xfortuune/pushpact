@@ -54,9 +54,9 @@ export function SerieRow({ serie, numero, bloqueada, onToggle, onEditar }: Props
           </span>
           <span className="flex-1">
             <span
-              className={`block text-sm font-semibold uppercase tracking-wide ${castigo ? 'text-red-400' : 'text-zinc-400'}`}
+              className={`block text-sm font-semibold uppercase tracking-wide ${castigo ? 'text-red-400' : serie.es_deuda ? 'text-indigo-300' : 'text-zinc-400'}`}
             >
-              {castigo ? '😈 Serie castigo' : `Serie ${numero}`}
+              {castigo ? '😈 Serie castigo' : serie.es_deuda ? '🌙 Deuda del turno de noche' : `Serie ${numero}`}
               {variante && <span className="ml-1.5 normal-case text-lime">· {variante.nombre}</span>}
             </span>
             <span className="font-display text-3xl leading-tight">

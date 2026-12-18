@@ -8,6 +8,7 @@ export const COLOR_ESTADO: Record<EstadoDia, string> = {
   pendiente: 'bg-zinc-700',
   futuro: 'bg-zinc-800/60',
   ausente: 'bg-transparent border border-dashed border-zinc-700',
+  descanso: 'bg-sky-400/60',
 }
 
 export const TEXTO_ESTADO: Record<EstadoDia, string> = {
@@ -17,6 +18,7 @@ export const TEXTO_ESTADO: Record<EstadoDia, string> = {
   pendiente: 'En curso',
   futuro: 'Por llegar',
   ausente: 'Aún no estaba',
+  descanso: 'Descanso (pase)',
 }
 
 interface Props {
@@ -59,7 +61,7 @@ export function DayGrid({ nombre, estados, diaHoy, seleccionado, onSeleccionar }
 }
 
 export function LeyendaGrid() {
-  const items: EstadoDia[] = ['completado', 'parcial', 'fallado', 'futuro']
+  const items: EstadoDia[] = ['completado', 'descanso', 'parcial', 'fallado', 'futuro']
   return (
     <div className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-zinc-400">
       {items.map((e) => (

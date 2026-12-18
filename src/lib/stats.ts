@@ -1,6 +1,8 @@
 
 import { estadoDia, type EstadoDia } from './estadoDia'
-import type { DailySet } from './types'
+import type { DailySet , Pase } from './types'
+import { ampliadoVigente, paseCubreDia } from './pases'
+import { diaDeFecha } from './partidas'
 
 export interface Estadisticas {
   /** Estado de cada día, índice 0 = día 1 */
@@ -15,7 +17,18 @@ export interface Estadisticas {
 
 /** Calcula todo lo de la pantalla Progreso para un usuario */
 /** `entrada`: día en que empezó esa persona (si se unió a mitad, los días anteriores quedan como «ausente») */
-export function calcularEstadisticas(sets: DailySet[], diaHoy: number, duracion: number, entrada = 1): Estadisticas {
+/** Pases de una persona indexados por día de la partida */
+export const pasesPorDia = (pases: Pase[], fechaInicio: string) =>
+  new Map(pases.map((p) => [diaDeFecha(fechaInicio, p.fecha), p] as const))
+
+export function calcularEstadisticas(
+  sets: DailySet[],
+  diaHoy: number,
+  duracion: number,
+  entrada = 1,
+  /** Pases por día (chill / nocturno) */
+  pases: Map<number, Pase> = new Map(),
+): Estadisticas {
   const porDia = new Map<number, DailySet[]>()
   for (const s of sets) {
     const l = porDia.get(s.dia) ?? []
@@ -31,7 +44,13 @@ export function calcularEstadisticas(sets: DailySet[], diaHoy: number, duracion:
       hechas: del.reduce((a, s) => a + s.reps_hechas, 0),
       objetivo: del.reduce((a, s) => a + s.reps_objetivo, 0),
     })
-    estados.push(dia < entrada ? 'ausente' : dia > diaHoy ? 'futuro' : estadoDia(del, dia === diaHoy))
+    const pase = pases.get(dia)
+    let e: EstadoDia = dia < entrada ? 'ausente' : dia > diaHoy ? 'futuro' : estadoDia(del, dia === diaHoy)
+    if (e !== 'completado' && e !== 'ausente' && e !== 'futuro') {
+      if (paseCubreDia(pase)) e = 'descanso'
+      else if (dia === diaHoy - 1 && ampliadoVigente(pase)) e = 'pendiente' // turno de noche: hasta las 14:00
+    }
+    estados.push(e)
   }
 
   // Racha máxima (los días «ausente» no rompen ni suman)
@@ -39,7 +58,7 @@ export function calcularEstadisticas(sets: DailySet[], diaHoy: number, duracion:
   let actual = 0
   for (const e of estados) {
     if (e === 'ausente') continue
-    actual = e === 'completado' ? actual + 1 : 0
+    actual = e === 'completado' || e === 'descanso' ? actual + 1 : 0
     rachaMax = Math.max(rachaMax, actual)
   }
 
@@ -47,7 +66,7 @@ export function calcularEstadisticas(sets: DailySet[], diaHoy: number, duracion:
   let rachaActual = 0
   let d = Math.min(diaHoy, duracion)
   if (estados[d - 1] === 'pendiente') d--
-  while (d >= 1 && estados[d - 1] === 'completado') {
+  while (d >= 1 && (estados[d - 1] === 'completado' || estados[d - 1] === 'descanso')) {
     rachaActual++
     d--
   }
@@ -58,6 +77,6 @@ export function calcularEstadisticas(sets: DailySet[], diaHoy: number, duracion:
     rachaActual,
     rachaMax,
     totalFlexiones: sets.reduce((a, s) => a + s.reps_hechas, 0),
-    diasCompletados: estados.filter((e) => e === 'completado').length,
+    diasCompletados: estados.filter((e) => e === 'completado' || e === 'descanso').length,
   }
 }

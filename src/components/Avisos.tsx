@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { sb } from '../lib/supabase'
-import { useCheersRecibidos, useRevisarInsignias } from '../hooks/useAvisos'
+import { useCheersRecibidos, useRevisarInsignias, useSubidaRango } from '../hooks/useAvisos'
+import { EmblemaRango } from './Rangos'
 import { lanzarConfeti } from '../lib/confeti'
 
 /**
@@ -11,6 +12,7 @@ import { lanzarConfeti } from '../lib/confeti'
 export function Avisos() {
   const { pendientes, marcarVistos } = useCheersRecibidos()
   const { nueva, descartar } = useRevisarInsignias()
+  const { subida, descartar: descartarSubida } = useSubidaRango()
   const [nombres, setNombres] = useState<Record<string, string>>({})
 
   // Nombre de quien manda el ánimo
@@ -28,8 +30,8 @@ export function Avisos() {
   }, [pendientes, nombres])
 
   useEffect(() => {
-    if (nueva) lanzarConfeti()
-  }, [nueva])
+    if (nueva || subida) lanzarConfeti()
+  }, [nueva, subida])
 
   if (nueva) {
     return (
@@ -40,6 +42,25 @@ export function Avisos() {
         <p className="mt-1 text-zinc-400">{nueva.descripcion}</p>
         <button className="btn-primary mt-6 w-full" onClick={descartar}>
           ¡Vamos! 💪
+        </button>
+      </Capa>
+    )
+  }
+
+  if (subida) {
+    return (
+      <Capa onCerrar={descartarSubida}>
+        <div className="text-7xl">{subida.rango.tier.emoji}</div>
+        <div className="mt-2 text-sm font-semibold uppercase tracking-widest text-lime">¡Subes de rango!</div>
+        <div className="mt-1 font-display text-4xl">
+          {subida.emoji} {subida.que}
+        </div>
+        <div className="mt-3">
+          <EmblemaRango rango={subida.rango} />
+        </div>
+        <p className="mt-3 text-sm text-zinc-400">Tus compañeros ya lo ven en tu perfil del grupo.</p>
+        <button className="btn-primary mt-6 w-full" onClick={descartarSubida}>
+          ¡A por el siguiente! 💪
         </button>
       </Capa>
     )

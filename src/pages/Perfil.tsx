@@ -7,6 +7,8 @@ import { InstalarApp } from '../components/InstalarApp'
 import { InvitarAmigo } from '../components/InvitarAmigo'
 import { EstiloSelector } from '../components/EstiloSelector'
 import { planConfig, type Dificultad, type Duracion, type Estilo } from '../config/planConfig'
+import { TarjetaRangos } from '../components/Rangos'
+import { useRangos } from '../hooks/useRangos'
 
 export function Perfil() {
   const { reto } = useAuth()
@@ -24,6 +26,7 @@ function PerfilPartida() {
   const [destino, setDestino] = useState(reto?.destino ?? '')
   const [euros, setEuros] = useState(String(reto?.euros_por_fallo ?? planConfig.hucha.eurosPorFalloDefecto))
   const [msg, setMsg] = useState('')
+  const rangos = useRangos(profile ? [profile.id] : [])
 
   if (!profile || !reto) return null
   const ultimoMax = [...tests].sort((a, b) => b.dia - a.dia)[0]?.max_reps
@@ -67,6 +70,10 @@ function PerfilPartida() {
         <Dato titulo="Máximo actual" valor={ultimoMax ?? '—'} />
         <Dato titulo="Peso inicial" valor={profile.peso_inicial ? `${profile.peso_inicial} kg` : '—'} />
       </div>
+
+      <Bloque titulo="🏆 Tus rangos">
+        <TarjetaRangos xp={rangos[profile.id]} />
+      </Bloque>
 
       <InstalarApp />
 

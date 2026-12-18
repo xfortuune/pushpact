@@ -124,6 +124,14 @@ export const planConfig = {
   descanso: { segundos: 90, minimo: 15, maximo: 300, paso: 15 },
 
   /**
+   * Pases (los límites de verdad están también en Supabase, en la política «usar_pase»).
+   * - Chill pass: 1 día de descanso por semana (lunes a domingo), para hoy o para ayer.
+   * - Nocturno: turno de noche con foto del cuadrante, máx. 3 por semana. O horario ampliado
+   *   (hasta las `horaLimite` del día siguiente) o repartir las flexiones en `diasReparto` días.
+   */
+  pases: { chillPorSemana: 1, nocturnosPorSemana: 3, horaLimite: 14, diasReparto: 2 },
+
+  /**
    * Variantes de flexión.
    * - En el plan: a partir de `entraEn` (parte del camino hecha) sustituyen alguna serie del día;
    *   reps = reps de esa serie × `factorSerie`. Cuentan para completar el día.

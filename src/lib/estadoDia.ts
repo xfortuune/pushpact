@@ -1,7 +1,8 @@
 import type { DailySet } from './types'
 
 /** 'ausente' = días antes de unirse a mitad del reto: ni cuentan ni fallan */
-export type EstadoDia = 'completado' | 'parcial' | 'fallado' | 'pendiente' | 'futuro' | 'ausente'
+/** 'descanso' = chill pass o turno de noche repartido: cuenta como hecho */
+export type EstadoDia = 'completado' | 'parcial' | 'fallado' | 'pendiente' | 'futuro' | 'ausente' | 'descanso'
 
 /**
  * Un día está completado cuando todas sus series están marcadas

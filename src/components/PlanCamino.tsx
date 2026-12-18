@@ -131,6 +131,8 @@ function colores(d: DiaPlan, estado?: EstadoDia): [string, string, string] {
       return ['bg-red-500/80', '#7f1d1d', 'text-white']
     case 'pendiente':
       return ['bg-zinc-100', '#9ca3af', 'text-ink']
+    case 'descanso':
+      return ['bg-sky-400/60', '#0369a1', 'text-ink']
     case 'ausente':
       return ['border-2 border-dashed border-zinc-700 bg-transparent', 'transparent', 'text-zinc-600']
   }
@@ -154,7 +156,7 @@ function Nodo({
 }) {
   const [fondo, sombra, texto] = colores(d, esHoy && estado !== 'completado' ? 'pendiente' : estado)
   const icono =
-    estado === 'completado' ? '✓' : estado === 'fallado' ? '✕' : estado === 'ausente' ? '–' : d.tipo === 'test' ? '🎯' : d.tipo === 'suave' ? '🧘' : null
+    estado === 'completado' ? '✓' : estado === 'fallado' ? '✕' : estado === 'ausente' ? '–' : estado === 'descanso' ? '😎' : d.tipo === 'test' ? '🎯' : d.tipo === 'suave' ? '🧘' : null
   const conVariante = d.variantes.some(Boolean)
 
   return (

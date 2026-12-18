@@ -3,7 +3,7 @@ import { sb } from '../lib/supabase'
 import { todasLasSeries } from '../lib/datos'
 import { conDia, diaDeFecha, diaEntrada, testsConDia, type TestBD } from '../lib/partidas'
 import { useAuth } from './useAuth'
-import type { DailySet, Extra, Profile, Test } from '../lib/types'
+import type { DailySet, Extra, Pase, Profile, Test } from '../lib/types'
 
 export interface Peso {
   user_id: string
@@ -30,6 +30,7 @@ export function useProgreso() {
   const [ganadas, setGanadas] = useState<InsigniaGanada[]>([])
   /** Día en que empezó cada persona (1, o más si se unió a mitad) */
   const [entradas, setEntradas] = useState<Record<string, number>>({})
+  const [pases, setPases] = useState<Pase[]>([])
   const [extras, setExtras] = useState<Pick<Extra, 'user_id' | 'reps'>[]>([])
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
@@ -41,13 +42,14 @@ export function useProgreso() {
       const miembros = (m as { user_id: string; desde: string | null }[]) ?? []
       const ids = miembros.map((x) => x.user_id)
       setEntradas(Object.fromEntries(miembros.map((x) => [x.user_id, diaEntrada(inicio, x.desde)])))
-      const [p, s, t, w, i, e] = await Promise.all([
+      const [p, s, t, w, i, e, pa] = await Promise.all([
         sb().from('profiles').select('*').in('id', ids).order('created_at'),
         todasLasSeries(),
         sb().from('tests').select('*').in('user_id', ids).order('fecha'),
         sb().from('weights').select('*').in('user_id', ids).order('fecha'),
         sb().from('insignias').select('*').eq('reto_id', retoId),
         sb().from('extras').select('user_id, reps, fecha').in('user_id', ids),
+        sb().from('pases').select('*').in('user_id', ids),
       ])
       // Solo lo que cae dentro de esta partida
       const dentro = (f: string) => {
@@ -56,6 +58,7 @@ export function useProgreso() {
       }
       setExtras(((e.data as Pick<Extra, 'user_id' | 'reps' | 'fecha'>[]) ?? []).filter((x) => dentro(x.fecha)))
       setGanadas((i.data as InsigniaGanada[]) ?? [])
+      setPases(((pa.data as Pase[]) ?? []).filter((x) => dentro(x.fecha)))
       setPerfiles((p.data as Profile[]) ?? [])
       setSeries(conDia(s.filter((x) => ids.includes(x.user_id) && dentro(x.fecha)), inicio))
       setTests(testsConDia((t.data as TestBD[]) ?? [], inicio))
@@ -76,5 +79,5 @@ export function useProgreso() {
     return () => document.removeEventListener('visibilitychange', alVolver)
   }, [cargar])
 
-  return { cargando, error, perfiles, series, tests, pesos, ganadas, extras, entradas, recargar: cargar }
+  return { cargando, error, perfiles, series, tests, pesos, ganadas, extras, entradas, pases, recargar: cargar }
 }

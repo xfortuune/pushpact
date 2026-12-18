@@ -548,7 +548,142 @@ drop policy if exists "editar_test" on public.tests;
 create policy "editar_test" on public.tests for update to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid() and fecha = public.hoy());
 
+-- =====================================================================
+-- Pases: chill pass (1 día de descanso por semana, de lunes a domingo) y
+-- pase nocturno (turno de noche, con foto del cuadrante; máx. 3 por semana).
+-- Son de la persona: valen para todas sus partidas a la vez, como el entreno.
+-- =====================================================================
+create table if not exists public.pases (
+  user_id    uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  fecha      date not null,
+  tipo       text not null check (tipo in ('chill', 'nocturno')),
+  -- nocturno: 'ampliado' = hasta las 14:00 del día siguiente; 'repartir' = en los 2 días siguientes
+  modo       text check (modo in ('ampliado', 'repartir')),
+  foto       text check (char_length(foto) <= 200), -- ruta en el bucket 'cuadrantes'
+  created_at timestamptz not null default now(),
+  primary key (user_id, fecha),
+  constraint pases_forma check (
+    (tipo = 'chill' and modo is null and foto is null) or
+    (tipo = 'nocturno' and modo is not null and foto is not null))
+);
+alter table public.pases enable row level security;
+
+-- Series extra que salen de repartir un turno de noche
+alter table public.daily_sets add column if not exists es_deuda boolean not null default false;
+-- Foto que acompaña a una actividad (el cuadrante del pase nocturno)
+alter table public.actividad add column if not exists foto text;
+
+-- Hora en España
+create or replace function public.hora_madrid()
+returns time language sql stable as $$
+  select (now() at time zone 'Europe/Madrid')::time
+$$;
+
+-- Cuántos pases de un tipo llevas en la semana (lunes a domingo) de una fecha
+create or replace function public.pases_en_semana(p_tipo text, f date)
+returns int language sql stable security definer set search_path = public as $$
+  select count(*)::int from pases
+  where user_id = auth.uid() and tipo = p_tipo and date_trunc('week', fecha) = date_trunc('week', f)
+$$;
+
+-- ¿Ayer trabajaste de noche con horario ampliado y aún no son las 14:00?
+create or replace function public.nocturno_ampliado(f date)
+returns boolean language sql stable security definer set search_path = public as $$
+  select f = hoy() - 1 and hora_madrid() < time '14:00'
+     and exists (select 1 from pases where user_id = auth.uid() and fecha = f
+                 and tipo = 'nocturno' and modo = 'ampliado')
+$$;
+
+drop policy if exists "leer_pases" on public.pases;
+create policy "leer_pases" on public.pases for select to authenticated using (public.mismo_reto(user_id));
+drop policy if exists "usar_pase" on public.pases;
+create policy "usar_pase" on public.pases for insert to authenticated
+  with check (user_id = auth.uid() and (
+    (tipo = 'chill' and fecha in (public.hoy(), public.hoy() - 1)
+     and public.pases_en_semana('chill', fecha) = 0)
+    or
+    (tipo = 'nocturno'
+     and (fecha = public.hoy() or (fecha = public.hoy() - 1 and public.hora_madrid() < time '14:00'))
+     and public.pases_en_semana('nocturno', fecha) < 3
+     and (storage.foldername(foto))[1] = auth.uid()::text)));
+-- Deshacer un pase de hoy (por si te equivocas)
+drop policy if exists "quitar_pase" on public.pases;
+create policy "quitar_pase" on public.pases for delete to authenticated
+  using (user_id = auth.uid() and fecha = public.hoy());
+
+-- Al feed
+create or replace function public.feed_pase()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into actividad (user_id, tipo, fecha, texto, foto)
+  values (new.user_id, 'pase', new.fecha,
+          case when new.tipo = 'chill' then
+            nombre_de(new.user_id) || ' se ha tomado su chill pass 😎'
+            || case when new.fecha < hoy() then ' (para ayer)' else '' end
+          else
+            nombre_de(new.user_id) || ' trabaja de noche 🌙 · '
+            || case new.modo when 'ampliado' then 'hará las flexiones al salir (hasta las 14:00)'
+                             else 'reparte sus flexiones en los 2 próximos días' end
+          end,
+          case when new.tipo = 'nocturno' then new.foto end);
+  return new;
+end $$;
+drop trigger if exists trg_feed_pase on public.pases;
+create trigger trg_feed_pase after insert on public.pases
+  for each row execute function public.feed_pase();
+
+-- Fotos de los cuadrantes: bucket privado, cada uno en su carpeta, las ve la gente de sus partidas
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('cuadrantes', 'cuadrantes', false, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do nothing;
+drop policy if exists "cuadrantes_leer" on storage.objects;
+create policy "cuadrantes_leer" on storage.objects for select to authenticated
+  using (bucket_id = 'cuadrantes' and public.mismo_reto_texto((storage.foldername(name))[1]));
+drop policy if exists "cuadrantes_subir" on storage.objects;
+create policy "cuadrantes_subir" on storage.objects for insert to authenticated
+  with check (bucket_id = 'cuadrantes' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists "cuadrantes_borrar" on storage.objects;
+create policy "cuadrantes_borrar" on storage.objects for delete to authenticated
+  using (bucket_id = 'cuadrantes' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- =====================================================================
+-- Rangos por músculo: XP de todas las flexiones que has hecho (series y extras,
+-- de todas tus partidas, para siempre). Cada variante carga más un músculo.
+-- Solo ves los de la gente de tus partidas (y los tuyos).
+-- =====================================================================
+create or replace function public.rangos(p_ids uuid[])
+returns table (user_id uuid, musculo text, xp int, flexiones int)
+language sql stable security definer set search_path = public as $$
+  with hechas as (
+    select s.user_id, coalesce(s.variante, 'normal') as v, sum(s.reps_hechas)::numeric as n
+    from daily_sets s
+    where s.user_id = any (p_ids) and public.mismo_reto(s.user_id) and s.reps_hechas > 0
+    group by 1, 2
+    union all
+    select e.user_id, e.variante, sum(e.reps)::numeric
+    from extras e
+    where e.user_id = any (p_ids) and public.mismo_reto(e.user_id)
+    group by 1, 2
+  ),
+  pesos (v, musculo, peso) as (values
+    ('normal',     'pecho', 1.0), ('normal',     'triceps', 1.0), ('normal',     'hombros', 1.0), ('normal',     'core', 1.0),
+    ('diamante',   'pecho', 0.6), ('diamante',   'triceps', 2.5), ('diamante',   'hombros', 0.7), ('diamante',   'core', 0.7),
+    ('declinadas', 'pecho', 1.2), ('declinadas', 'triceps', 0.8), ('declinadas', 'hombros', 2.5), ('declinadas', 'core', 0.8),
+    ('arquero',    'pecho', 2.0), ('arquero',    'triceps', 0.6), ('arquero',    'hombros', 1.0), ('arquero',    'core', 1.3),
+    ('palmada',    'pecho', 1.6), ('palmada',    'triceps', 1.2), ('palmada',    'hombros', 1.3), ('palmada',    'core', 1.2)
+  ),
+  total as (select h.user_id, sum(h.n)::int as flexiones from hechas h group by 1)
+  select h.user_id, p.musculo, round(sum(h.n * p.peso))::int, max(t.flexiones)
+  from hechas h
+  join pesos p on p.v = case when h.v in ('diamante', 'declinadas', 'arquero', 'palmada') then h.v else 'normal' end
+  join total t on t.user_id = h.user_id
+  group by 1, 2
+$$;
+revoke execute on function public.rangos(uuid[]) from anon, public;
+grant execute on function public.rangos(uuid[]) to authenticated;
+
 -- daily_sets: el entreno de hoy, o el de ayer si has gastado un comodín para ese día en alguna partida
+-- o si trabajaste de noche con horario ampliado (hasta las 14:00)
 create or replace function public.comodin_para(f date)
 returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from comodines c join retos r on r.id = c.reto_id
@@ -557,12 +692,12 @@ $$;
 drop policy if exists "crear_series" on public.daily_sets;
 create policy "crear_series" on public.daily_sets for insert to authenticated
   with check (user_id = auth.uid() and (
-    fecha = public.hoy() or (fecha = public.hoy() - 1 and public.comodin_para(fecha))));
+    fecha = public.hoy() or (fecha = public.hoy() - 1 and (public.comodin_para(fecha) or public.nocturno_ampliado(fecha)))));
 drop policy if exists "editar_series" on public.daily_sets;
 create policy "editar_series" on public.daily_sets for update to authenticated
   using (user_id = auth.uid())
   with check (user_id = auth.uid() and (
-    fecha = public.hoy() or (fecha = public.hoy() - 1 and public.comodin_para(fecha))));
+    fecha = public.hoy() or (fecha = public.hoy() - 1 and (public.comodin_para(fecha) or public.nocturno_ampliado(fecha)))));
 
 -- Borrar series de hoy: la serie castigo (si recuperas ayer) o las que no has empezado
 -- (cuando cambias de estilo o de partidas y el entreno de hoy se rehace)
@@ -655,7 +790,7 @@ create policy "fotos_borrar" on storage.objects for delete to authenticated
 do $$
 declare t text;
 begin
-  foreach t in array array['daily_sets','cheers','actividad','castigos','tests','profiles','partidas'] loop
+  foreach t in array array['daily_sets','cheers','actividad','castigos','tests','profiles','partidas','pases'] loop
     if not exists (select 1 from pg_publication_tables
                    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);

@@ -4,6 +4,8 @@ import { PlanCalendario } from './PlanCalendario'
 import { planConfig } from '../config/planConfig'
 import { maxInicialDeTests, maxParaDia } from '../lib/plan'
 import type { EstadoDia } from '../lib/estadoDia'
+import { RangosMini } from './Rangos'
+import type { XpPersona } from '../hooks/useRangos'
 import type { Profile, Test } from '../lib/types'
 
 export interface PersonaRoadmap {
@@ -24,6 +26,7 @@ export interface PersonaRoadmap {
 export function RoadmapGrupo({
   personas,
   tests,
+  rangos,
   diaHoy,
   duracion,
   dificultad,
@@ -31,6 +34,8 @@ export function RoadmapGrupo({
 }: {
   personas: PersonaRoadmap[]
   tests: Test[]
+  /** XP de cada persona (por id) para enseñar sus rangos */
+  rangos?: Record<string, XpPersona>
   diaHoy: number
   duracion: number
   dificultad: string
@@ -69,6 +74,7 @@ export function RoadmapGrupo({
                   {estilo.emoji} {estilo.nombre} · 🔥 racha {p.rachaActual} d
                   {p.entrada > 1 && ` · se unió el día ${p.entrada}`}
                 </div>
+                <RangosMini xp={rangos?.[p.perfil.id]} />
               </div>
               <div className="text-right">
                 <div className="font-display text-3xl leading-none">{pct}%</div>

@@ -16,6 +16,7 @@ const ESTILO_ESTADO: Partial<Record<EstadoDia, string>> = {
   parcial: 'bg-orange text-ink',
   fallado: 'bg-red-500/70 text-white',
   ausente: 'border border-dashed border-zinc-700 text-zinc-600',
+  descanso: 'bg-sky-400/60 text-ink',
 }
 
 type Vista = 'camino' | 'calendario'
@@ -119,7 +120,7 @@ export function PlanCalendario({
                 >
                   <span className="text-[9px] opacity-70">{d.dia}</span>
                   <span className="font-display text-sm">
-                    {e === 'completado' ? '✓' : e === 'fallado' ? '✕' : e === 'ausente' ? '–' : d.tipo === 'test' ? '🎯' : d.total}
+                    {e === 'completado' ? '✓' : e === 'fallado' ? '✕' : e === 'ausente' ? '–' : e === 'descanso' ? '😎' : d.tipo === 'test' ? '🎯' : d.total}
                   </span>
                 </button>
               )
@@ -155,6 +156,8 @@ function DetalleDia({ d, fechaInicio, estado }: { d: DiaPlan; fechaInicio?: stri
         <span className="text-zinc-400">
           {estado === 'ausente'
             ? 'Aún no estabas'
+            : estado === 'descanso'
+            ? 'Descanso 😎'
             : estado === 'completado'
             ? 'Hecho ✓'
             : estado === 'fallado'
